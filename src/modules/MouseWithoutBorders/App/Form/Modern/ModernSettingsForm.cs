@@ -19,6 +19,8 @@ namespace MouseWithoutBorders
         private const int TitleBarHeight = 64;
         private const int WM_NCHITTEST = 0x0084;
         private const int WM_DPICHANGED = 0x02E0;
+        private const int WM_ENTERSIZEMOVE = 0x0231;
+        private const int WM_EXITSIZEMOVE = 0x0232;
         private const int HTLEFT = 10;
         private const int HTRIGHT = 11;
         private const int HTTOP = 12;
@@ -45,6 +47,8 @@ namespace MouseWithoutBorders
 
         private float uiScale = 1f;
         private bool scaled;
+        private bool inSizingMove;
+        private float deferredScaleRatio = 1f;
 
         private static ModernSettingsForm instance;
         private readonly ChromePanel contentHost;
@@ -199,6 +203,24 @@ namespace MouseWithoutBorders
                 return;
             }
 
+            if (m.Msg == WM_ENTERSIZEMOVE)
+            {
+                inSizingMove = true;
+            }
+            else if (m.Msg == WM_EXITSIZEMOVE)
+            {
+                inSizingMove = false;
+                if (deferredScaleRatio != 1f)
+                {
+                    float ratio = deferredScaleRatio;
+                    deferredScaleRatio = 1f;
+                    ScaleTree(this, ratio);
+                    LayoutChrome();
+                    UpdateWindowRegion();
+                    ClampToUsableBounds();
+                }
+            }
+
             base.WndProc(ref m);
         }
 
@@ -212,11 +234,21 @@ namespace MouseWithoutBorders
             }
 
             float oldScale = uiScale;
-            float newScale = newDpi / 96f;
+            // 钳住下限：再离谱的 DPI 值也不允许把 uiScale 拉到 1 以下，
+            // 否则 MinimumSize 会跟着变小，窗口就失去了尺寸底线。
+            float newScale = Math.Max(1f, newDpi / 96f);
             float ratio = oldScale > 0 ? newScale / oldScale : 1f;
             uiScale = newScale;
 
             MinimumSize = new Size((int)Math.Round(880 * uiScale), (int)Math.Round(560 * uiScale));
+
+            // 拖动/拖边缩放进行中不碰窗口几何：拖拽循环还握着旧的起始矩形，
+            // 此时改 Bounds 会和它互相踩踏。先记账，松手后统一重排。
+            if (inSizingMove)
+            {
+                deferredScaleRatio *= ratio;
+                return;
+            }
 
             RECT suggested = new RECT();
             if (m.LParam != IntPtr.Zero)
@@ -229,13 +261,53 @@ namespace MouseWithoutBorders
                 ScaleTree(this, ratio);
             }
 
-            if (suggested.Right > suggested.Left && suggested.Bottom > suggested.Top)
+            // 最小化/最大化状态下 suggested 矩形不可信（最小化时窗口被挪到 -32000）。
+            if (WindowState == FormWindowState.Normal
+                && suggested.Right > suggested.Left && suggested.Bottom > suggested.Top)
             {
                 Bounds = Rectangle.FromLTRB(suggested.Left, suggested.Top, suggested.Right, suggested.Bottom);
             }
 
             LayoutChrome();
             UpdateWindowRegion();
+        }
+
+        // 程序化赋值（Bounds/Size/ClientSize）不走 WM_GETMINMAXINFO，MinimumSize
+        // 只能拦住鼠标拖拽。这里兜底钳制，任何代码路径都不允许在常规状态下
+        // 把窗口改到最小尺寸以下——塌缩到左下角事故的最后一道闸。
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+        {
+            if (WindowState == FormWindowState.Normal && x > -32000 && y > -32000)
+            {
+                int minW = (int)Math.Round(880 * uiScale);
+                int minH = (int)Math.Round(560 * uiScale);
+                if (width < minW)
+                {
+                    width = minW;
+                }
+
+                if (height < minH)
+                {
+                    height = minH;
+                }
+            }
+
+            base.SetBoundsCore(x, y, width, height, specified);
+        }
+
+        private void ClampToUsableBounds()
+        {
+            if (WindowState != FormWindowState.Normal)
+            {
+                return;
+            }
+
+            int minW = (int)Math.Round(880 * uiScale);
+            int minH = (int)Math.Round(560 * uiScale);
+            if (Width < minW || Height < minH)
+            {
+                Size = new Size(Math.Max(Width, minW), Math.Max(Height, minH));
+            }
         }
 
         protected override void OnShown(EventArgs e)
