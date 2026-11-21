@@ -1,0 +1,412 @@
+﻿using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+
+internal static class Launcher
+{
+    private const string PayloadResource = "payload.zip";
+    private const string PayloadVersion = "2026.11.21.3";
+    private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
+
+    private static readonly string BaseDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Programs",
+        "MouseWithoutBorders");
+
+    private static string AppDir
+    {
+        get { return Path.Combine(BaseDir, "app"); }
+    }
+
+    private static string appDirOverride;
+
+    private static string ResolvedAppDir
+    {
+        get { return appDirOverride ?? AppDir; }
+    }
+
+    private static string LogFile
+    {
+        get { return Path.Combine(BaseDir, "launcher.log"); }
+    }
+
+    private static void Log(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(BaseDir);
+            File.AppendAllText(
+                LogFile,
+                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + Environment.NewLine);
+        }
+        catch
+        {
+        }
+    }
+
+    [STAThread]
+    private static void Main()
+    {
+        Log("launcher start, payload " + PayloadVersion);
+        Log("os=" + Environment.OSVersion.VersionString + " x64os=" + Environment.Is64BitOperatingSystem + " clr=" + Environment.Version);
+        Log("base=" + BaseDir);
+
+        if (!Environment.Is64BitOperatingSystem)
+        {
+            MessageBox.Show(
+                "这个版本是 64 位的，需要在 64 位 Windows 上运行。",
+                "无界鼠标",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            return;
+        }
+
+        using (var mutex = new Mutex(false, "MouseWithoutBorders.SingleExe.Launcher"))
+        {
+            bool owned;
+            try
+            {
+                owned = mutex.WaitOne(TimeSpan.FromSeconds(30), false);
+            }
+            catch (AbandonedMutexException)
+            {
+                owned = true;
+            }
+
+            if (!owned)
+            {
+                return;
+            }
+
+            try
+            {
+                Exception failure = null;
+                Log("ready=" + IsReady());
+                if (!IsReady())
+                {
+                    failure = ExtractWithSplash();
+                }
+
+                if (failure != null)
+                {
+                    Log("extract failed: " + failure);
+                    MessageBox.Show(
+                        "首次启动需要把内置的运行文件解压到本机，这一步失败了：\r\n\r\n" + failure.Message
+                        + "\r\n\r\n详细信息已写入日志：\r\n" + LogFile,
+                        "无界鼠标",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    return;
+                }
+
+                CleanupOldVersions();
+                Log("starting main from " + ResolvedAppDir);
+                Process child = StartMain();
+                if (child != null)
+                {
+                    try
+                    {
+                        if (child.WaitForExit(4000))
+                        {
+                            int code = child.ExitCode;
+                            Log("child exited early, code=" + code);
+                            MessageBox.Show(
+                                "主程序启动后立刻退出了（退出代码 " + code + "）。\r\n\r\n"
+                                + "常见原因：系统缺少运行组件、被杀毒软件拦截、或程序文件不完整。\r\n"
+                                + "详细信息已写入日志：\r\n" + LogFile,
+                                "无界鼠标",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error);
+                        }
+                        else
+                        {
+                            Log("child is running");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("child monitor failed: " + ex.Message);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("fatal: " + ex);
+                MessageBox.Show(
+                    "启动失败：\r\n\r\n" + ex.Message + "\r\n\r\n详细信息已写入日志：\r\n" + LogFile,
+                    "无界鼠标",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                mutex.ReleaseMutex();
+            }
+        }
+    }
+
+    private static bool IsReady()
+    {
+        string marker = Path.Combine(AppDir, ".ready");
+        return File.Exists(marker)
+            && File.ReadAllText(marker).Trim() == PayloadVersion
+            && File.Exists(Path.Combine(AppDir, MainExe));
+    }
+
+    private static Exception ExtractWithSplash()
+    {
+        Exception error = null;
+        var finished = new ManualResetEvent(false);
+
+        var splash = new SplashForm();
+        var timer = new System.Windows.Forms.Timer { Interval = 250 };
+        timer.Tick += (s, e) =>
+        {
+            if (finished.WaitOne(0))
+            {
+                timer.Stop();
+                splash.Close();
+            }
+        };
+
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                Extract();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                finished.Set();
+            }
+        });
+        worker.IsBackground = true;
+        worker.Start();
+
+        timer.Start();
+        Application.Run(splash);
+        finished.WaitOne();
+        return error;
+    }
+
+    private static void Extract()
+    {
+        Directory.CreateDirectory(BaseDir);
+        TryStopRunning();
+
+        string temp = Path.Combine(BaseDir, ".extract-tmp");
+        if (Directory.Exists(temp))
+        {
+            Directory.Delete(temp, true);
+        }
+
+        Directory.CreateDirectory(temp);
+
+        using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResource))
+        {
+            if (stream == null)
+            {
+                throw new InvalidOperationException("内置运行文件丢失，请重新下载完整的单文件版。");
+            }
+
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            {
+                foreach (ZipArchiveEntry entry in archive.Entries)
+                {
+                    string destination = Path.GetFullPath(Path.Combine(temp, entry.FullName));
+                    if (!destination.StartsWith(Path.GetFullPath(temp), StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (string.IsNullOrEmpty(entry.Name))
+                    {
+                        Directory.CreateDirectory(destination);
+                        continue;
+                    }
+
+                    string directory = Path.GetDirectoryName(destination);
+                    if (directory != null)
+                    {
+                        Directory.CreateDirectory(directory);
+                    }
+
+                    using (Stream source = entry.Open())
+                    using (var target = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        source.CopyTo(target);
+                    }
+                }
+            }
+        }
+
+        File.WriteAllText(Path.Combine(temp, ".ready"), PayloadVersion);
+
+        if (Directory.Exists(AppDir))
+        {
+            try
+            {
+                Directory.Delete(AppDir, true);
+            }
+            catch
+            {
+                // 旧目录仍被占用时改用带时间戳的备用目录。
+            }
+        }
+
+        if (Directory.Exists(AppDir))
+        {
+            string fallback = AppDir + "-" + DateTime.Now.ToString("HHmmss");
+            Directory.Move(temp, fallback);
+            appDirOverride = fallback;
+        }
+        else
+        {
+            Directory.Move(temp, AppDir);
+        }
+    }
+
+    private static void TryStopRunning()
+    {
+        string[] names = new[]
+        {
+            "PowerToys.MouseWithoutBorders",
+            "PowerToys.MouseWithoutBordersHelper",
+            "PowerToys.MouseWithoutBordersService",
+        };
+
+        foreach (string name in names)
+        {
+            foreach (Process process in Process.GetProcessesByName(name))
+            {
+                try
+                {
+                    string path = process.MainModule.FileName;
+                    if (path.StartsWith(BaseDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        process.Kill();
+                        process.WaitForExit(3000);
+                    }
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+        }
+    }
+
+    private static Process StartMain()
+    {
+        string exe = Path.Combine(ResolvedAppDir, MainExe);
+        if (!File.Exists(exe))
+        {
+            throw new FileNotFoundException("解压后找不到主程序：" + exe);
+        }
+
+        var info = new ProcessStartInfo
+        {
+            FileName = exe,
+            WorkingDirectory = ResolvedAppDir,
+            UseShellExecute = true,
+        };
+        return Process.Start(info);
+    }
+
+    private static void CleanupOldVersions()
+    {
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(BaseDir, "app-*"))
+            {
+                if (string.Equals(dir, ResolvedAppDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    Directory.Delete(dir, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+}
+
+internal sealed class SplashForm : Form
+{
+    public SplashForm()
+    {
+        Text = "无界鼠标";
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(420, 150);
+        BackColor = Color.White;
+        ShowInTaskbar = true;
+        TopMost = true;
+        DoubleBuffered = true;
+
+        var title = new Label
+        {
+            Text = "无界鼠标",
+            Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(17, 24, 39),
+            AutoSize = true,
+            Location = new Point(28, 30),
+        };
+        Controls.Add(title);
+
+        var hint = new Label
+        {
+            Text = "正在准备运行文件，首次启动需要几秒钟…",
+            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular),
+            ForeColor = Color.FromArgb(107, 114, 128),
+            AutoSize = true,
+            Location = new Point(29, 66),
+        };
+        Controls.Add(hint);
+
+        var bar = new ProgressBar
+        {
+            Style = ProgressBarStyle.Marquee,
+            MarqueeAnimationSpeed = 30,
+            Location = new Point(30, 100),
+            Size = new Size(360, 8),
+        };
+        Controls.Add(bar);
+
+        var border = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.Transparent,
+        };
+        border.Paint += (s, e) =>
+        {
+            using (var pen = new Pen(Color.FromArgb(226, 229, 234), 1))
+            {
+                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
+        };
+        Controls.Add(border);
+        border.SendToBack();
+    }
+}
+
