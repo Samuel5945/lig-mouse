@@ -2,6 +2,9 @@
 
 这套代码是 PowerToys 的一个模块片段，编译时以上游源码为底座。
 
+> 本机增量出包：改完 `src/` 下的 C# 后，不搭上游环境也能在本机直接出单文件版，
+> 见 [build-local/README.md](build-local/README.md)（对着本机已安装的应用重编主程序 DLL + 重打包）。
+
 ## 环境
 
 - Windows 10 1809+ / Windows 11 x64

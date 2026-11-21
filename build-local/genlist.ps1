@@ -1,0 +1,50 @@
+# 生成主程序补丁式编译清单 compile.rsp（引用 + 源码，按 App csproj 的排除规则）
+# 用法: powershell -NoProfile -ExecutionPolicy Bypass -File genlist.ps1
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$app = Join-Path $repo 'src\modules\MouseWithoutBorders\App'
+$appDir = Join-Path $env:LOCALAPPDATA 'Programs\MouseWithoutBorders\app'
+$outDir = Join-Path $repo 'dist\build'
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$outRsp = Join-Path $outDir 'compile.rsp'
+
+$exclDirPrefixes = @('Resources\', 'Service\', 'Helper\')
+$exclFiles = @(
+  'Control\Machine2.Designer.cs',
+  'Control\MachineMatrix.Designer.cs',
+  'Form\frmLogon.cs',
+  'Form\frmLogon.Designer.cs',
+  'Form\Settings\SettingsPage.Designer.cs',
+  'Form\Settings\SettingsPage1.Designer.cs',
+  'Form\Settings\SettingsPage2.Designer.cs',
+  'Form\Settings\SettingsPage3.Designer.cs',
+  'Form\Settings\SettingsPage4.Designer.cs')
+
+$sources = Get-ChildItem -Path $app -Recurse -Filter *.cs | ForEach-Object {
+  $rel = $_.FullName.Substring($app.Length + 1)
+  $skip = $false
+  foreach ($d in $exclDirPrefixes) { if ($rel.StartsWith($d)) { $skip = $true } }
+  foreach ($f in $exclFiles) { if ($rel -eq $f) { $skip = $true } }
+  if (-not $skip) { $_.FullName }
+}
+
+# 引用 = 已安装应用目录里所有托管 DLL（排除主程序自身与 Helper/Service）
+$skipDll = @(
+  'PowerToys.MouseWithoutBorders.dll',
+  'PowerToys.MouseWithoutBordersHelper.dll',
+  'PowerToys.MouseWithoutBordersService.dll')
+$refs = @()
+Get-ChildItem -Path $appDir -Filter *.dll | ForEach-Object {
+  if ($skipDll -notcontains $_.Name) {
+    try { [System.Reflection.AssemblyName]::GetAssemblyName($_.FullName) | Out-Null; $refs += $_.FullName } catch { }
+  }
+}
+
+$lines = @()
+foreach ($r in $refs) { $lines += '-r:"' + $r + '"' }
+foreach ($s in $sources) { $lines += '"' + $s + '"' }
+$lines += '"' + (Join-Path $PSScriptRoot 'GpoWrapperStub.cs') + '"'
+$lines += '"' + (Join-Path $PSScriptRoot 'AssemblyAttrs.cs') + '"'
+$lines += '"' + (Join-Path $PSScriptRoot 'NativeMethodsImpl.cs') + '"'
+Set-Content -Path $outRsp -Value $lines -Encoding Ascii
+"refs=$($refs.Count) sources=$($sources.Count) -> $outRsp"

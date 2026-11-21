@@ -183,6 +183,9 @@ namespace MouseWithoutBorders
             if (WindowState == FormWindowState.Normal)
             {
                 UpdateWindowRegion();
+                // 最小化/恢复由原生完成，绕过 SetBoundsCore 钳制；恢复后如果
+                // 尺寸退化（塌缩事故的触发场景），在这里立即扶正。
+                ClampToUsableBounds();
             }
         }
 
