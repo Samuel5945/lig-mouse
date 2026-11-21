@@ -10,7 +10,7 @@ using System.Windows.Forms;
 internal static class Launcher
 {
     private const string PayloadResource = "payload.zip";
-    private const string PayloadVersion = "2026.11.21.3";
+    private const string PayloadVersion = "2026.11.21.4";
     private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
 
     private static readonly string BaseDir = Path.Combine(

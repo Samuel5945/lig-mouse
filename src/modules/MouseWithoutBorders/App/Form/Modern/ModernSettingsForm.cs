@@ -17,6 +17,16 @@ namespace MouseWithoutBorders
     {
         private const int SidebarWidth = 208;
         private const int TitleBarHeight = 64;
+        private const int WM_NCHITTEST = 0x0084;
+        private const int WM_DPICHANGED = 0x02E0;
+        private const int HTLEFT = 10;
+        private const int HTRIGHT = 11;
+        private const int HTTOP = 12;
+        private const int HTTOPLEFT = 13;
+        private const int HTTOPRIGHT = 14;
+        private const int HTBOTTOM = 15;
+        private const int HTBOTTOMLEFT = 16;
+        private const int HTBOTTOMRIGHT = 17;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr hwnd);
@@ -24,13 +34,24 @@ namespace MouseWithoutBorders
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern uint GetDpiForSystem();
 
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
         private float uiScale = 1f;
         private bool scaled;
 
         private static ModernSettingsForm instance;
-        private readonly Panel contentHost;
-        private readonly Panel sidebar;
-        private Panel titleBarPanel;
+        private readonly ChromePanel contentHost;
+        private ChromePanel sidebar;
+        private ChromePanel titleBarPanel;
+        private FlatButton minBtn;
+        private FlatButton closeBtn;
         private readonly List<NavItem> navItems = new List<NavItem>();
         private readonly List<Panel> pages = new List<Panel>();
         private Label statusPill;
@@ -38,6 +59,7 @@ namespace MouseWithoutBorders
         private Timer statusTimer;
         private bool loading = true;
         private bool dragging;
+        private bool generatingKey;
         private Point dragOffset;
         private MatrixPreview matrixPreview;
         private TextBox[] slotBoxes;
@@ -96,20 +118,23 @@ namespace MouseWithoutBorders
             DoubleBuffered = true;
             Text = "无界鼠标";
 
-            Panel titleBar = BuildTitleBar();
-            titleBarPanel = titleBar;
-            Controls.Add(titleBar);
+            titleBarPanel = BuildTitleBar();
+            Controls.Add(titleBarPanel);
 
             sidebar = BuildSidebar();
             Controls.Add(sidebar);
 
-            contentHost = new Panel
+            contentHost = new ChromePanel
             {
                 BackColor = ModernTheme.WindowBg,
                 Padding = new Padding(24, 20, 24, 20),
             };
             Controls.Add(contentHost);
             contentHost.BringToFront();
+
+            titleBarPanel.ResizeHitTest = HitTestResizeBorders;
+            sidebar.ResizeHitTest = HitTestResizeBorders;
+            contentHost.ResizeHitTest = HitTestResizeBorders;
 
             LayoutChrome();
             Resize += (s, e) => LayoutChrome();
@@ -151,12 +176,9 @@ namespace MouseWithoutBorders
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (WindowState == FormWindowState.Normal && Width > 0 && Height > 0)
+            if (WindowState == FormWindowState.Normal)
             {
-                using (System.Drawing.Drawing2D.GraphicsPath path = ModernTheme.RoundRect(new Rectangle(0, 0, Width, Height), 14))
-                {
-                    Region = new Region(path);
-                }
+                UpdateWindowRegion();
             }
         }
 
@@ -169,10 +191,57 @@ namespace MouseWithoutBorders
             }
         }
 
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_DPICHANGED)
+            {
+                HandleDpiChanged(m);
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
+
+        private void HandleDpiChanged(Message m)
+        {
+            int newDpi = (int)(m.WParam.ToInt64() & 0xFFFF);
+            if (newDpi <= 0)
+            {
+                base.WndProc(ref m);
+                return;
+            }
+
+            float oldScale = uiScale;
+            float newScale = newDpi / 96f;
+            float ratio = oldScale > 0 ? newScale / oldScale : 1f;
+            uiScale = newScale;
+
+            MinimumSize = new Size((int)Math.Round(880 * uiScale), (int)Math.Round(560 * uiScale));
+
+            RECT suggested = new RECT();
+            if (m.LParam != IntPtr.Zero)
+            {
+                suggested = System.Runtime.InteropServices.Marshal.PtrToStructure<RECT>(m.LParam);
+            }
+
+            if (Math.Abs(ratio - 1f) > 0.001f)
+            {
+                ScaleTree(this, ratio);
+            }
+
+            if (suggested.Right > suggested.Left && suggested.Bottom > suggested.Top)
+            {
+                Bounds = Rectangle.FromLTRB(suggested.Left, suggested.Top, suggested.Right, suggested.Bottom);
+            }
+
+            LayoutChrome();
+            UpdateWindowRegion();
+        }
+
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            ApplyWindowShape();
+            UpdateWindowRegion();
             Rectangle wa = Screen.FromControl(this).WorkingArea;
             Location = new Point(
                 wa.Left + Math.Max(0, (wa.Width - Width) / 2),
@@ -202,7 +271,7 @@ namespace MouseWithoutBorders
             LayoutChrome();
         }
 
-        private void ApplyWindowShape()
+        private void UpdateWindowRegion()
         {
             if (Width <= 0 || Height <= 0)
             {
@@ -212,7 +281,9 @@ namespace MouseWithoutBorders
             int radius = (int)Math.Round(12 * uiScale);
             using (GraphicsPath path = ModernTheme.RoundRect(new Rectangle(0, 0, Width, Height), radius))
             {
+                Region oldRegion = Region;
                 Region = new Region(path);
+                oldRegion?.Dispose();
             }
         }
 
@@ -230,6 +301,22 @@ namespace MouseWithoutBorders
             titleBarPanel.Bounds = new Rectangle(0, 0, width, titleBarHeight);
             sidebar.Bounds = new Rectangle(0, titleBarHeight, sidebarWidth, Math.Max(0, height - titleBarHeight));
             contentHost.Bounds = new Rectangle(sidebarWidth, titleBarHeight, Math.Max(0, width - sidebarWidth), Math.Max(0, height - titleBarHeight));
+            LayoutTitleBar();
+        }
+
+        private void LayoutTitleBar()
+        {
+            if (titleBarPanel == null || statusPill == null || minBtn == null || closeBtn == null)
+            {
+                return;
+            }
+
+            int rightPad = (int)Math.Round(8 * uiScale);
+            int buttonGap = (int)Math.Round(2 * uiScale);
+            int statusGap = (int)Math.Round(30 * uiScale);
+            closeBtn.Location = new Point(titleBarPanel.Width - closeBtn.Width - rightPad, closeBtn.Top);
+            minBtn.Location = new Point(closeBtn.Left - buttonGap - minBtn.Width, minBtn.Top);
+            statusPill.Location = new Point(minBtn.Left - statusGap - statusPill.Width, statusPill.Top);
         }
 
         private float GetUiScale()
@@ -285,8 +372,65 @@ namespace MouseWithoutBorders
             }
         }
 
-        private Panel BuildTitleBar()
-        {            Panel bar = new Panel { Height = 64, Width = ClientSize.Width, BackColor = ModernTheme.Surface };
+        private IntPtr HitTestResizeBorders(Point screenPoint)
+        {
+            if (WindowState != FormWindowState.Normal)
+            {
+                return IntPtr.Zero;
+            }
+
+            Point p = PointToClient(screenPoint);
+            int edge = (int)Math.Round(8 * uiScale);
+            bool left = p.X < edge;
+            bool right = p.X >= ClientSize.Width - edge;
+            bool top = p.Y < edge;
+            bool bottom = p.Y >= ClientSize.Height - edge;
+
+            if (top && left)
+            {
+                return (IntPtr)HTTOPLEFT;
+            }
+
+            if (top && right)
+            {
+                return (IntPtr)HTTOPRIGHT;
+            }
+
+            if (bottom && left)
+            {
+                return (IntPtr)HTBOTTOMLEFT;
+            }
+
+            if (bottom && right)
+            {
+                return (IntPtr)HTBOTTOMRIGHT;
+            }
+
+            if (left)
+            {
+                return (IntPtr)HTLEFT;
+            }
+
+            if (right)
+            {
+                return (IntPtr)HTRIGHT;
+            }
+
+            if (top)
+            {
+                return (IntPtr)HTTOP;
+            }
+
+            if (bottom)
+            {
+                return (IntPtr)HTBOTTOM;
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private ChromePanel BuildTitleBar()
+        {            ChromePanel bar = new ChromePanel { Height = 64, Width = ClientSize.Width, BackColor = ModernTheme.Surface };
             bar.Paint += (s, e) =>
             {
                 using (Pen pen = new Pen(ModernTheme.Border, 1))
@@ -295,10 +439,15 @@ namespace MouseWithoutBorders
                 }
             };
 
-            Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            Image iconImage;
+            using (Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+            {
+                iconImage = appIcon?.ToBitmap();
+            }
+
             PictureBox icon = new PictureBox
             {
-                Image = appIcon?.ToBitmap(),
+                Image = iconImage,
                 SizeMode = PictureBoxSizeMode.StretchImage,
                 Size = new Size(28, 28),
                 Location = new Point(20, 18),
@@ -341,25 +490,25 @@ namespace MouseWithoutBorders
             statusPill.Location = new Point(bar.Width - 150 - 108, 20);
             bar.Controls.Add(statusPill);
 
-            FlatButton minimize = new FlatButton
+            minBtn = new FlatButton
             {
                 Text = "—",
                 Subtle = true,
                 Size = new Size(34, 30),
                 Location = new Point(bar.Width - 34 - 44, 17),
             };
-            minimize.Click += (s, e) => WindowState = FormWindowState.Minimized;
-            bar.Controls.Add(minimize);
+            minBtn.Click += (s, e) => WindowState = FormWindowState.Minimized;
+            bar.Controls.Add(minBtn);
 
-            FlatButton close = new FlatButton
+            closeBtn = new FlatButton
             {
                 Text = "✕",
                 Subtle = true,
                 Size = new Size(34, 30),
                 Location = new Point(bar.Width - 34 - 8, 17),
             };
-            close.Click += (s, e) => Close();
-            bar.Controls.Add(close);
+            closeBtn.Click += (s, e) => Close();
+            bar.Controls.Add(closeBtn);
 
             bar.MouseDown += (s, e) =>
             {
@@ -397,9 +546,9 @@ namespace MouseWithoutBorders
             return bar;
         }
 
-        private Panel BuildSidebar()
+        private ChromePanel BuildSidebar()
         {
-            Panel panel = new Panel { Width = 208, BackColor = ModernTheme.Surface };
+            ChromePanel panel = new ChromePanel { Width = 208, BackColor = ModernTheme.Surface };
             panel.Paint += (s, e) =>
             {
                 using (Pen pen = new Pen(ModernTheme.Border, 1))
@@ -527,7 +676,7 @@ namespace MouseWithoutBorders
             {
                 Location = new Point(x, y),
                 Size = new Size(width, height),
-                Anchor = AnchorStyles.Left | AnchorStyles.Top,
+                Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right,
             };
             parent.Controls.Add(card);
 
@@ -615,7 +764,14 @@ namespace MouseWithoutBorders
             AddText(machineCard, "安全码", 22, 112, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             keyBox = AddFlatTextBox(machineCard, 112, 108, 300, true);
             keyBox.Text = Setting.Values.PairingKeyDisplayText;
-            keyBox.Leave += (s, e) => ApplyKey(false);
+            keyBox.Leave += (s, e) =>
+            {
+                // 点「重新生成」导致的焦点切换不走校验，避免弹两个对话框。
+                if (!generatingKey)
+                {
+                    ApplyKey(false);
+                }
+            };
 
             keyRevealButton = new FlatButton
             {
@@ -656,6 +812,8 @@ namespace MouseWithoutBorders
                 Size = new Size(90, 32),
                 Location = new Point(554, 107),
             };
+            newKey.MouseDown += (s, e) => generatingKey = true;
+            newKey.MouseUp += (s, e) => generatingKey = false;
             newKey.Click += (s, e) => GenerateNewKey();
             machineCard.Controls.Add(newKey);
 
@@ -803,16 +961,36 @@ namespace MouseWithoutBorders
             AddToggle(mouseCard, 354, "在对方屏幕绘制指针", "控制另一台电脑时显示一个模拟指针", () => Setting.Values.DrawMouse, v => Setting.Values.DrawMouse = v);
 
             RoundedCard shareCard = AddCard(page, 0, 500, 660, 250, "共享", null);
+            ToggleSwitch fileToggle = AddToggle(shareCard, 130, "传输文件", "把文件拖到另一台电脑的屏幕上即可复制过去", () => Setting.Values.TransferFile, v => Setting.Values.TransferFile = v);
             AddToggle(shareCard, 74, "共享剪贴板", "文本、图片可以在两台电脑之间复制粘贴", () => Setting.Values.ShareClipboard, v =>
             {
                 Setting.Values.ShareClipboard = v;
+
+                // 与上游界面一致：文件传输依赖共享剪贴板，联动开关。
+                if (fileToggle.Checked != v)
+                {
+                    fileToggle.Checked = v;
+                }
+
+                fileToggle.Enabled = v;
                 if (!v)
                 {
                     Setting.Values.TransferFile = false;
                 }
             });
-            AddToggle(shareCard, 130, "传输文件", "把文件拖到另一台电脑的屏幕上即可复制过去", () => Setting.Values.TransferFile, v => Setting.Values.TransferFile = v);
             AddToggle(shareCard, 186, "阻止其他电脑进入屏保", "在控制期间保持对端屏幕常亮", () => Setting.Values.BlockScreenSaver, v => Setting.Values.BlockScreenSaver = v);
+
+            if (!Setting.Values.ShareClipboard)
+            {
+                // 初始状态同步：剪贴板没开时禁用文件传输。
+                if (fileToggle.Checked)
+                {
+                    fileToggle.Checked = false;
+                }
+
+                fileToggle.Enabled = false;
+                Setting.Values.TransferFile = false;
+            }
 
             RoundedCard netCard = AddCard(page, 0, 758, 660, 250, "网络与诊断", null);
             AddToggle(netCard, 74, "仅限同一子网", "只连接同网段的电脑，更安全", () => Setting.Values.SameSubNetOnly, v => Setting.Values.SameSubNetOnly = v);
@@ -825,7 +1003,7 @@ namespace MouseWithoutBorders
             AddToggle(miscCard, 186, "禁用 Ctrl+Alt+Del 拦截", "PowerToys 版未实现，此处不可用", () => false, null, false);
         }
 
-        private void AddToggle(RoundedCard card, int y, string title, string description, Func<bool> getter, Action<bool> setter, bool enabled = true)
+        private ToggleSwitch AddToggle(RoundedCard card, int y, string title, string description, Func<bool> getter, Action<bool> setter, bool enabled = true)
         {
             AddText(card, title, 24, y - 4, 9.5f, FontStyle.Bold, enabled ? ModernTheme.TextPrimary : ModernTheme.TextMuted);
             AddText(card, description, 24, y + 18, 8f, FontStyle.Regular, enabled ? ModernTheme.TextSecondary : ModernTheme.TextMuted, 560);
@@ -853,6 +1031,7 @@ namespace MouseWithoutBorders
             }
 
             card.Controls.Add(toggle);
+            return toggle;
         }
 
         private void BuildAboutPage(Panel page)
@@ -901,7 +1080,9 @@ namespace MouseWithoutBorders
             quit.Click += (s, e) =>
             {
                 Close();
-                Common.MainForm?.Close();
+
+                // 与托盘菜单的退出一致；FrmScreen 会拦截 Tag 为空时的 Close()。
+                Common.MainForm?.Quit(true, false);
             };
             page.Controls.Add(quit);
 
@@ -968,7 +1149,8 @@ namespace MouseWithoutBorders
                 return;
             }
 
-            if (target.Equals(Common.MachineName?.Trim(), StringComparison.OrdinalIgnoreCase))
+            string local = Common.MachineName?.Trim() ?? string.Empty;
+            if (target.Equals(local, StringComparison.OrdinalIgnoreCase))
             {
                 MessageBox.Show(this, "这和本机是同一个机器名，请填写另一台电脑的机器名。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -983,27 +1165,64 @@ namespace MouseWithoutBorders
                 matrix[i] = i < current.Length ? (current[i] ?? string.Empty).Trim() : string.Empty;
             }
 
-            if (!matrix[0].Equals(Common.MachineName?.Trim(), StringComparison.OrdinalIgnoreCase))
+            // 本机不在布局里时找空位放入，不覆盖已有机器。
+            if (!MatrixContains(matrix, local))
             {
-                matrix[0] = Common.MachineName?.Trim() ?? string.Empty;
-            }
-
-            int freeSlot = -1;
-            for (int i = 0; i < 4; i++)
-            {
-                if (string.IsNullOrEmpty(matrix[i]))
+                int localSlot = FirstFreeSlot(matrix);
+                if (localSlot < 0)
                 {
-                    freeSlot = i;
-                    break;
+                    MessageBox.Show(this, "布局已满，且没有本机（" + local + "）。请先到「屏幕布局」页调整。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
                 }
+
+                matrix[localSlot] = local;
             }
 
+            if (MatrixContains(matrix, target))
+            {
+                // 已在布局里：不再重复添加，只触发重连。
+                MachineStuff.MachineMatrix = matrix;
+                Setting.Values.SaveSettings();
+                Common.ReopenSockets(true);
+                MachineStuff.SendMachineMatrix();
+                targetBox.Clear();
+                LoadLayoutFromSettings();
+                RefreshStatus();
+                Common.ShowToolTip(target + " 已在布局中，正在尝试重连。", 4000);
+                return;
+            }
+
+            int freeSlot = FirstFreeSlot(matrix);
             if (freeSlot < 0)
             {
-                if (!matrix[1].Equals(target, StringComparison.OrdinalIgnoreCase))
+                // 满员时挑一个非本机的槽位替换，并让用户确认。
+                int replaceSlot = -1;
+                for (int i = 1; i < 4 && replaceSlot < 0; i++)
                 {
-                    matrix[1] = target;
+                    if (!matrix[i].Equals(local, StringComparison.OrdinalIgnoreCase))
+                    {
+                        replaceSlot = i;
+                    }
                 }
+
+                if (replaceSlot < 0)
+                {
+                    replaceSlot = 0;
+                }
+
+                DialogResult result = MessageBox.Show(
+                    this,
+                    "布局已满（4 台）。要把 " + matrix[replaceSlot] + " 替换成 " + target + " 吗？",
+                    "无界鼠标",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
+                if (result != DialogResult.Yes)
+                {
+                    return;
+                }
+
+                matrix[replaceSlot] = target;
             }
             else
             {
@@ -1023,30 +1242,33 @@ namespace MouseWithoutBorders
         private void ApplyLayout()
         {
             string[] matrix = new string[4];
+            bool duplicateRemoved = false;
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < 4; i++)
             {
-                matrix[i] = slotBoxes[i].Text.Trim();
-            }
-
-            bool hasLocal = false;
-            foreach (string name in matrix)
-            {
-                if (!string.IsNullOrEmpty(name) && name.Equals(Common.MachineName?.Trim(), StringComparison.OrdinalIgnoreCase))
+                string name = slotBoxes[i].Text.Trim();
+                if (name.Length > 0 && !seen.Add(name))
                 {
-                    hasLocal = true;
+                    matrix[i] = string.Empty;
+                    duplicateRemoved = true;
+                }
+                else
+                {
+                    matrix[i] = name;
                 }
             }
 
-            if (!hasLocal)
+            string local = Common.MachineName?.Trim() ?? string.Empty;
+            if (!MatrixContains(matrix, local))
             {
-                for (int i = 0; i < 4; i++)
+                int localSlot = FirstFreeSlot(matrix);
+                if (localSlot < 0)
                 {
-                    if (string.IsNullOrEmpty(matrix[i]))
-                    {
-                        matrix[i] = Common.MachineName?.Trim() ?? string.Empty;
-                        break;
-                    }
+                    MessageBox.Show(this, "布局里没有本机（" + local + "），四个位置也都填满了。请留一个位置给本机。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
                 }
+
+                matrix[localSlot] = local;
             }
 
             Setting.Values.MatrixOneRow = layoutSegment.SelectedIndex == 0;
@@ -1056,7 +1278,38 @@ namespace MouseWithoutBorders
             MachineStuff.SendMachineMatrix();
             LoadLayoutFromSettings();
             RefreshStatus();
-            Common.ShowToolTip("布局已应用，正在重连。", 3000);
+            Common.ShowToolTip(duplicateRemoved ? "布局已应用（重复的机器名已忽略），正在重连。" : "布局已应用，正在重连。", 3000);
+        }
+
+        private static bool MatrixContains(string[] matrix, string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < matrix.Length; i++)
+            {
+                if ((matrix[i] ?? string.Empty).Trim().Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static int FirstFreeSlot(string[] matrix)
+        {
+            for (int i = 0; i < matrix.Length; i++)
+            {
+                if (string.IsNullOrEmpty(matrix[i]))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private void RefreshStatus()
@@ -1136,6 +1389,30 @@ namespace MouseWithoutBorders
             {
                 Common.MatrixForm.WindowState = FormWindowState.Normal;
                 Common.MatrixForm.Activate();
+            }
+        }
+
+        // 无边框窗口的三块背景板：把鼠标命中测试转给窗口的拖边逻辑，
+        // 让贴边的区域仍能触发调整大小。
+        private sealed class ChromePanel : Panel
+        {
+            internal Func<Point, IntPtr> ResizeHitTest;
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_NCHITTEST && ResizeHitTest != null)
+                {
+                    long lp = m.LParam.ToInt64();
+                    Point screen = new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+                    IntPtr ht = ResizeHitTest(screen);
+                    if (ht != IntPtr.Zero)
+                    {
+                        m.Result = ht;
+                        return;
+                    }
+                }
+
+                base.WndProc(ref m);
             }
         }
     }

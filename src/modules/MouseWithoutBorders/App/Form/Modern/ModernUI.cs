@@ -400,7 +400,6 @@ namespace MouseWithoutBorders
             e.Graphics.Clear(ModernTheme.Surface);
             float scale = DeviceDpi / 96f;
             int gap = (int)(10 * scale);
-            int count = OneRow ? 4 : 4;
             int cols = OneRow ? 4 : 2;
             int rows = OneRow ? 1 : 2;
             int cellW = (Width - gap * (cols + 1)) / cols;
@@ -408,7 +407,7 @@ namespace MouseWithoutBorders
             int monitorW = Math.Min(cellW, (int)(150 * scale));
             int monitorH = Math.Min(cellH, (int)(96 * scale));
 
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < 4; i++)
             {
                 int col = i % cols;
                 int row = i / cols;
