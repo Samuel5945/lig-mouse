@@ -1260,24 +1260,14 @@ namespace MouseWithoutBorders.Class
         {
             get
             {
-                if (GPOWrapper.GetConfiguredMwbUseOriginalUserInterfaceValue() == GpoRuleConfigured.Disabled)
-                {
-                    return false;
-                }
-
-                lock (_loadingSettingsLock)
-                {
-                    return _properties.ShowOriginalUI;
-                }
+                // 独立版只有这一套现代设置界面。老 PowerToys 遗留的 settings.json 里可能
+                // 带着 ShowOriginalUI=false，那会让机器矩阵界面不弹、托盘图标也不显示，
+                // 用户找不到任何入口，所以这里直接钉死为 true。
+                return true;
             }
 
             set
             {
-                if (GPOWrapper.GetConfiguredMwbUseOriginalUserInterfaceValue() == GpoRuleConfigured.Disabled)
-                {
-                    return;
-                }
-
                 lock (_loadingSettingsLock)
                 {
                     _properties.ShowOriginalUI = value;

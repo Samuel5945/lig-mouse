@@ -1041,6 +1041,13 @@ internal static class MachineStuff
 
         if ((h = NativeMethods.FindWindow(null, Setting.Values.MyID)) > 0)
         {
+            if (sendMessage)
+            {
+                // 另一个实例已在运行：请它弹出机器矩阵/设置界面，然后本次启动自行退出。
+                _ = NativeMethods.PostMessage((IntPtr)h, NativeMethods.WM_SHOW_SETTINGS_FORM, IntPtr.Zero, IntPtr.Zero);
+                Logger.LogDebug("Asked the running instance to show the settings UI.");
+            }
+
             return true;
         }
 

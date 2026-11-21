@@ -1,17 +1,21 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
 internal static class Launcher
 {
     private const string PayloadResource = "payload.zip";
-    private const string PayloadVersion = "2026.11.21.4";
+    private const string PayloadVersion = "2026.11.21.5";
     private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
+    private const string MainProcessName = "PowerToys.MouseWithoutBorders";
+    private const int WM_SHOW_SETTINGS_FORM = 0x406;
 
     private static readonly string BaseDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -105,6 +109,22 @@ internal static class Launcher
                 }
 
                 CleanupOldVersions();
+
+                // 主程序是常驻后台的设计。已有一个实例在跑时，双击 exe 的正确反应是
+                // 唤出它的设置界面，而不是再起一个进程（第二个实例会自己退出）。
+                if (IsMainRunning())
+                {
+                    int woken = WakeRunningInstance();
+                    Log("main already running, woke settings UI via " + woken + " window(s)");
+                    if (woken > 0)
+                    {
+                        return;
+                    }
+
+                    // 一个窗口都没找到（实例可能正在启动中），照常启动兜底，
+                    // 第二个实例会自行退出，下面会对这种情况静默处理。
+                }
+
                 Log("starting main from " + ResolvedAppDir);
                 Process child = StartMain();
                 if (child != null)
@@ -114,14 +134,22 @@ internal static class Launcher
                         if (child.WaitForExit(4000))
                         {
                             int code = child.ExitCode;
-                            Log("child exited early, code=" + code);
-                            MessageBox.Show(
-                                "主程序启动后立刻退出了（退出代码 " + code + "）。\r\n\r\n"
-                                + "常见原因：系统缺少运行组件、被杀毒软件拦截、或程序文件不完整。\r\n"
-                                + "详细信息已写入日志：\r\n" + LogFile,
-                                "无界鼠标",
-                                MessageBoxButtons.OK,
-                                MessageBoxIcon.Error);
+                            if (code == 0 && IsMainRunning())
+                            {
+                                // 第二个实例发现已有实例后以退出码 0 结束是正常行为，不是故障。
+                                Log("child exited cleanly as second instance, main is running");
+                            }
+                            else
+                            {
+                                Log("child exited early, code=" + code);
+                                MessageBox.Show(
+                                    "主程序启动后立刻退出了（退出代码 " + code + "）。\r\n\r\n"
+                                    + "常见原因：系统缺少运行组件、被杀毒软件拦截、或程序文件不完整。\r\n"
+                                    + "详细信息已写入日志：\r\n" + LogFile,
+                                    "无界鼠标",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Error);
+                            }
                         }
                         else
                         {
@@ -156,6 +184,82 @@ internal static class Launcher
         return File.Exists(marker)
             && File.ReadAllText(marker).Trim() == PayloadVersion
             && File.Exists(Path.Combine(AppDir, MainExe));
+    }
+
+    private static bool IsMainRunning()
+    {
+        try
+        {
+            return Process.GetProcessesByName(MainProcessName).Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    // 通知已运行实例弹出设置界面：给它的所有顶层窗口投 WM_SHOW_SETTINGS_FORM，
+    // 主窗口的 WndProc 收到后会调 MachineStuff.ShowMachineMatrix()，其余窗口忽略。
+    private static int WakeRunningInstance()
+    {
+        int[] pids = GetMainProcessIds();
+        if (pids.Length == 0)
+        {
+            return 0;
+        }
+
+        int posted = 0;
+        EnumWindows(
+            (hWnd, lParam) =>
+            {
+                uint windowPid;
+                GetWindowThreadProcessId(hWnd, out windowPid);
+                foreach (int pid in pids)
+                {
+                    if (windowPid == (uint)pid)
+                    {
+                        if (PostMessage(hWnd, WM_SHOW_SETTINGS_FORM, IntPtr.Zero, IntPtr.Zero))
+                        {
+                            posted++;
+                        }
+
+                        break;
+                    }
+                }
+
+                return true;
+            },
+            IntPtr.Zero);
+        return posted;
+    }
+
+    private static int[] GetMainProcessIds()
+    {
+        List<int> ids = new List<int>();
+        try
+        {
+            foreach (Process process in Process.GetProcessesByName(MainProcessName))
+            {
+                ids.Add(process.Id);
+                process.Dispose();
+            }
+        }
+        catch
+        {
+        }
+
+        return ids.ToArray();
     }
 
     private static Exception ExtractWithSplash()
