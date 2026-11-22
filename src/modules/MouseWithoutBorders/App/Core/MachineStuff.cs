@@ -309,11 +309,13 @@ internal static class MachineStuff
             {
                 if (currentMachine.Trim().Equals(mc[i], StringComparison.OrdinalIgnoreCase))
                 {
+                    // 跳过未连接的机器：断连的中间邻居不该堵死切换链（会被
+                    // PrepareToSwitchToMachine 静默取消，表现为边缘切不动）。
                     for (int j = i; j < MAX_MACHINE - 1; j++)
                     {
                         if (mc[j + 1] != null && mc[j + 1].Length > 0)
                         {
-                            if ((newID = IdFromName(mc[j + 1])) > 0)
+                            if ((newID = IdFromName(mc[j + 1])) > 0 && Common.IsConnectedTo(newID))
                             {
                                 newDesMachineIdEx = newID;
                                 found = true;
@@ -328,7 +330,7 @@ internal static class MachineStuff
                         {
                             if (mc[j] != null && mc[j].Length > 0)
                             {
-                                if ((newID = IdFromName(mc[j])) > 0)
+                                if ((newID = IdFromName(mc[j])) > 0 && Common.IsConnectedTo(newID))
                                 {
                                     newDesMachineIdEx = newID;
                                     break;
@@ -453,7 +455,7 @@ internal static class MachineStuff
                     {
                         if (mc[j - 1] != null && mc[j - 1].Length > 0)
                         {
-                            if ((newID = IdFromName(mc[j - 1])) != ID.NONE)
+                            if ((newID = IdFromName(mc[j - 1])) != ID.NONE && Common.IsConnectedTo(newID))
                             {
                                 newDesMachineIdEx = newID;
                                 found = true;
@@ -468,7 +470,7 @@ internal static class MachineStuff
                         {
                             if (mc[j] != null && mc[j].Length > 0)
                             {
-                                if ((newID = IdFromName(mc[j])) != ID.NONE)
+                                if ((newID = IdFromName(mc[j])) != ID.NONE && Common.IsConnectedTo(newID))
                                 {
                                     newDesMachineIdEx = newID;
                                     break;
