@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -239,6 +240,7 @@ fun ConnectScreen(
     var showConfig by remember { mutableStateOf(pcs.isEmpty()) }
     var showHelp by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val isrc = remember { MutableInteractionSource() }
 
     // 同网段自动发现
     var discovering by remember { mutableStateOf(false) }
@@ -373,7 +375,11 @@ fun ConnectScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = !saved) {
+                                    .clickable(
+                                        interactionSource = isrc,
+                                        indication = null,
+                                        enabled = !saved,
+                                    ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         addPc(PcConfig(pc.ip, pc.port, pc.name))
                                     }
@@ -542,7 +548,7 @@ fun ConnectScreen(
             color = Color(0xFF6F7A92),
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { showHelp = !showHelp },
+                .clickable(interactionSource = isrc, indication = null) { showHelp = !showHelp },
         )
         AnimatedVisibility(visible = showHelp) {
             Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF121726)) {
@@ -616,6 +622,7 @@ fun TouchpadScreen(
     var committedText by remember { mutableStateOf<String?>(null) }
     // 附件回调统一回主线程写 Compose 状态
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val isrc = remember { MutableInteractionSource() }
 
     val pickAttachment = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -873,7 +880,7 @@ fun TouchpadScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 2.dp)
-                    .clickable { attachMessage = null },
+                    .clickable(interactionSource = isrc, indication = null) { attachMessage = null },
             ) {
                 Text(
                     msg,
@@ -892,7 +899,10 @@ fun TouchpadScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
-                .clickable { focusRequester.requestFocus(); resummonIme() },
+                .clickable(
+                    interactionSource = isrc,
+                    indication = null,
+                ) { focusRequester.requestFocus(); resummonIme() },
         ) {
             Row(
                 verticalAlignment = Alignment.Bottom,
