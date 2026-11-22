@@ -109,6 +109,7 @@ internal static class Launcher
                 }
 
                 CleanupOldVersions();
+                CreateShortcuts();
 
                 // 主程序是常驻后台的设计。已有一个实例在跑时，双击 exe 的正确反应是
                 // 唤出它的设置界面，而不是再起一个进程（第二个实例会自己退出）。
@@ -184,6 +185,73 @@ internal static class Launcher
         return File.Exists(marker)
             && File.ReadAllText(marker).Trim() == PayloadVersion
             && File.Exists(Path.Combine(AppDir, MainExe));
+    }
+
+    // 解压安装或日常启动时建立开始菜单与桌面快捷方式（已存在则跳过）。
+    // 指向安装目录里的主程序：payload 升级重解压不影响快捷方式有效性。
+    private static void CreateShortcuts()
+    {
+        string target = Path.Combine(ResolvedAppDir, MainExe);
+        if (!File.Exists(target))
+        {
+            return;
+        }
+
+        string[] dirs =
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+        };
+
+        foreach (string dir in dirs)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir))
+                {
+                    continue;
+                }
+
+                string link = Path.Combine(dir, "无界鼠标.lnk");
+                if (File.Exists(link))
+                {
+                    continue;
+                }
+
+                object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                object shortcut = shell.GetType().InvokeMember(
+                    "CreateShortcut",
+                    System.Reflection.BindingFlags.InvokeMethod,
+                    null,
+                    shell,
+                    new object[] { link });
+                SetShortcutProperty(shortcut, "TargetPath", target);
+                SetShortcutProperty(shortcut, "WorkingDirectory", ResolvedAppDir);
+                SetShortcutProperty(shortcut, "IconLocation", target + ",0");
+                SetShortcutProperty(shortcut, "Description", "无界鼠标（Mouse Without Borders 独立版）");
+                shortcut.GetType().InvokeMember(
+                    "Save",
+                    System.Reflection.BindingFlags.InvokeMethod,
+                    null,
+                    shortcut,
+                    null);
+                Log("shortcut created: " + link);
+            }
+            catch (Exception ex)
+            {
+                Log("shortcut failed: " + ex.Message);
+            }
+        }
+    }
+
+    private static void SetShortcutProperty(object shortcut, string name, object value)
+    {
+        shortcut.GetType().InvokeMember(
+            name,
+            System.Reflection.BindingFlags.SetProperty,
+            null,
+            shortcut,
+            new object[] { value });
     }
 
     private static bool IsMainRunning()
