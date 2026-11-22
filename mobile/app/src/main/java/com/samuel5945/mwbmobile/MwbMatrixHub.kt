@@ -108,14 +108,16 @@ object MwbMatrixHub {
 }
 
 /** 把原始异常压缩成人话（状态胶囊用）。 */
-internal fun compactError(d: String): String = when {
-    Regex("failed to connect to /([0-9.]+) \\(port (\\d+)\\)").find(d) != null -> {
-        val m = Regex("failed to connect to /([0-9.]+) \\(port (\\d+)\\)").find(d)!!
-        val refused = d.contains("ECONNREFUSED")
-        "无法连接 ${m.groupValues[1]}:${m.groupValues[2]}" +
-            (if (refused) "（电脑端无界鼠标可能未运行）" else "") +
-            "，自动重试中…"
+internal fun compactError(d: String): String {
+    val en = I18n.isEn()
+    val reach = Regex("failed to connect to /([0-9.]+) \\(port (\\d+)\\)").find(d)
+    if (reach != null) {
+        val target = "${reach.groupValues[1]}:${reach.groupValues[2]}"
+        return if (en) "Can't reach $target — retrying…"
+        else "无法连接 $target${if (d.contains("ECONNREFUSED")) "（电脑端可能未运行）" else ""}，自动重试中…"
     }
-    d.contains("安全码") || d.contains("匹配") -> "安全码与该电脑不一致"
-    else -> d.take(80)
+    if (d.contains("安全码") || d.contains("匹配") || d.contains("key")) {
+        return if (en) "Security key mismatch" else "安全码与该电脑不一致"
+    }
+    return if (en) d.take(100) else d.take(80)
 }

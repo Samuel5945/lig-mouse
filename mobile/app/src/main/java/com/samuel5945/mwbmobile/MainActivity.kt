@@ -293,8 +293,7 @@ fun ConnectScreen(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(t("无界鼠标·手机端", "Boundless Mouse · Mobile"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDCE3F2))
-                Text(t("手机变成电脑的触控板和键盘", "Turn your phone into a touchpad & keyboard for your PC"), fontSize = 11.sp, color = Color(0xFF8A93A8))
+                Text(t("无界鼠标", "Boundless Mouse"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDCE3F2))
             }
             Text(
                 if (I18n.isEn()) "中文" else "EN",
@@ -399,7 +398,7 @@ fun ConnectScreen(
                     }
                 } else if (searchDone) {
                     Text(
-                        t("未发现电脑：请确认与本机连同一 WiFi，PC 端为 v2026.11.22.9+", "No PCs found: check same WiFi; PC needs v2026.11.22.9+"),
+                        t("未发现电脑：请确认与本机连同一 WiFi，PC 端为 v2026.11.22.9+", "No PCs found on this Wi-Fi"),
                         fontSize = 12.sp,
                         color = Color(0xFF8A93A8),
                     )
@@ -442,7 +441,7 @@ fun ConnectScreen(
             states.any { it.value.second == MwbConnection.State.HANDSHAKING } -> "正在握手认证…"
             states.any { it.value.second == MwbConnection.State.CONNECTING } -> "正在连接…"
             total > 0 && connected == total -> t("全部已连接（$connected/$total）", "All connected ($connected/$total)")
-            connected > 0 -> t("已连接 $connected/$total，其余自动重试中…", "Connected $connected/$total — retrying the rest…")
+            connected > 0 -> t("已连接 $connected/$total，其余自动重试中…", "Connected $connected/$total · retrying…")
             states.isNotEmpty() -> states.entries
                 .firstNotNullOfOrNull { ent ->
                     ent.value.third?.let { d -> "${ent.value.first}：${compactError(d)}" }
@@ -520,7 +519,7 @@ fun ConnectScreen(
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it },
-                    label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (copy from PC settings, 16 chars)")) },
+                    label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (from PC settings)")) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -528,7 +527,7 @@ fun ConnectScreen(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(t("设备名（仅字母数字）", "Device name (letters & digits only)")) },
+                    label = { Text(t("设备名（仅字母数字）", "Device name (ASCII)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -552,10 +551,10 @@ fun ConnectScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(t("· One finger moves; tap = left click; two-finger tap = right; three-finger tap = middle", "· 单指滑动移动鼠标，点按=左键，双指点按=右键，三指点按=中键"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· Two-finger slide = wheel; long-press then drag = left drag", "· 双指滑动=滚轮，长按后拖动=左键拖拽"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· Type in the box (Chinese works) and send — lands on the PC with auto Enter", "· 输入框打字（含中文）点发送，直接进电脑并自动回车"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· PC needs v2026.11.22.8 or newer", "· PC 端需 v2026.11.22.8 及以上"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("1 finger: move · tap: left · 2-finger tap: right · 3: middle", "· 单指滑动移动鼠标，点按=左键，双指点按=右键，三指点按=中键"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("2 fingers: scroll · long-press: drag", "· 双指滑动=滚轮，长按后拖动=左键拖拽"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("Type here — lands on the PC, auto Enter", "· 输入框打字（含中文）点发送，直接进电脑并自动回车"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("PC needs v2026.11.22.8+", "· PC 端需 v2026.11.22.8 及以上"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 }
             }
         }
@@ -893,7 +892,7 @@ fun TouchpadScreen(
                                 resummonIme()
                             }
                         },
-                    placeholder = { Text(t("在此打字，发送到电脑…", "Type here, sent to the PC…"), color = Color(0xFF6F7A92), maxLines = 1) },
+                    placeholder = { Text(t("在此打字，发送到电脑…", "Type for the PC…"), color = Color(0xFF6F7A92), maxLines = 1) },
                     shape = RoundedCornerShape(22.dp),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
