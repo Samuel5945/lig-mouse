@@ -145,6 +145,9 @@ private fun savePcs(prefs: android.content.SharedPreferences, list: List<PcConfi
 
 // 原始异常压缩逻辑已移至 MwbMatrixHub.compactError（连接状态归全局 Hub 管理）。
 
+/** 图片超过该大小不走剪贴板（与 PC 端 PhoneFileServer 阈值一致），改落盘+路径注入。 */
+const val IMAGE_CLIPBOARD_LIMIT = 8L * 1024 * 1024
+
 private fun isImageName(name: String): Boolean =
     name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 
@@ -681,10 +684,13 @@ fun TouchpadScreen(
                             sender.tapKey(MwbProtocol.VK_RETURN)
                         }
                     } else {
-                        // 传完：路径行 +（暂存/新打的文字）多行注入（Shift+Enter 换行），
-                        // 有文字/多行时回车发送整条；仅路径时留在输入框由用户决定
+                        // 小图：PC 端已粘贴本体（无路径）；大图（>8MB）与视频/文件：注入电脑路径
+                        val isImg = isImageName(name)
+                        val bigImage = isImg && sizeHint > IMAGE_CLIPBOARD_LIMIT
                         val msgLines = buildList {
-                            add(t("📎 已传：下载\\无界鼠标手机端\\$name", "📎 Sent: Downloads\\无界鼠标手机端\\$name"))
+                            if (!isImg || bigImage) {
+                                add(t("📎 已传：下载\\无界鼠标手机端\\$name", "📎 Sent: Downloads\\无界鼠标手机端\\$name"))
+                            }
                             committed?.takeIf { it.isNotBlank() }?.split('\n')?.forEach { add(it) }
                             extra.takeIf { it.isNotBlank() }?.split('\n')?.forEach { add(it) }
                         }

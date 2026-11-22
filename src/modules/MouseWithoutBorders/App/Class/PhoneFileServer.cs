@@ -24,6 +24,8 @@ internal static class PhoneFileServer
 {
     private const string Magic = "MWBF";
     private const long MaxFileSize = 4L * 1024 * 1024 * 1024; // 4GB
+    // 图片超过该大小不走剪贴板（大位图会拖垮粘贴），改落盘+路径注入
+    private const long ImageClipboardLimit = 8L * 1024 * 1024;
 
     private static TcpListener listener;
     private static System.Threading.Thread thread;
@@ -161,7 +163,9 @@ internal static class PhoneFileServer
 
             Logger.Log($"Phone file received: {path} ({size} bytes).");
             bool isImage = IsImage(Path.GetExtension(fileName));
-            if (isImage)
+            // 小图：剪贴板 + 自动粘贴；大图（>8MB）：仅落盘，由手机端注入路径
+            bool useClipboard = isImage && size <= ImageClipboardLimit;
+            if (useClipboard)
             {
                 TrySetClipboardImage(path);
                 // 自动粘贴进当前焦点窗口：聊天框/文档里直接出现图片，无需手动 Ctrl+V
@@ -171,7 +175,9 @@ internal static class PhoneFileServer
 
             Common.ShowToolTip(
                 isImage
-                    ? $"已收到手机传来的 {fileName}（{path}），图片已放入剪贴板，Ctrl+V 即可粘贴。"
+                    ? (useClipboard
+                        ? $"已收到手机传来的 {fileName}（{path}），图片已放入剪贴板，Ctrl+V 即可粘贴。"
+                        : $"已收到手机传来的 {fileName}（{path}）。图片较大未入剪贴板。")
                     : $"已收到手机传来的 {fileName}（{path}）。",
                 4000);
         }
