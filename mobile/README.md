@@ -1,50 +1,40 @@
-# 无界鼠标·手机端（Android）
+# Boundless Mouse · Mobile
 
-把手机屏幕变成 PC 端「无界鼠标」的触控板和键盘：单指滑动控制鼠标、点按/双指点按/三指点按
-对应左键/右键/中键、双指滑动滚轮，底部输入框打字（含中文、emoji）直接注入到电脑当前焦点窗口。
+Turn your Android phone into a touchpad & keyboard for the PCs in your [Boundless Mouse](../README.en.md) matrix. **中文说明: [README.zh-CN.md](README.zh-CN.md)**
 
-## 协议对接说明（无需 PC 端开任何额外服务）
+## Features
 
-复用无界鼠标既有的 TCP 主控通道（默认 `15101`）：
+- **Touchpad**: one finger moves the cursor, tap = left click, two-finger tap = right click, three-finger tap = middle click, two-finger scroll, long-press drag, press-and-tap = right click
+- **Keyboard**: type on the phone (Chinese & emoji included) — text lands in the PC's focused window with auto-Enter; quick keys for Cut / Copy / Paste / Select-all / Esc / Del / Home / End / Tab / arrows
+- **Attachments**: images, videos and any files transfer over LAN to the PC's `Downloads\无界鼠标手机端\`; images are placed in the PC clipboard and pasted into the focused window automatically; after transfer, the file path is injected so your message carries it
+- **Multi-machine matrix**: the phone connects to every PC in the list at once; screen-edge switching on a PC follows to the next machine automatically, with manual chips to switch targets
+- **Auto-discovery**: UDP broadcast finds PCs on the same Wi-Fi — no manual IP entry
+- **Background persistence**: a foreground service keeps the connections alive while you browse the file picker, lock the screen or switch apps
+- **UI language**: 中文 / English, switchable in-app (defaults to system language)
 
-1. TCP 连接 PC:15101 → 双方各发 32 字节明文（16B salt + 16B IV）→
-   `PBKDF2-HmacSHA512(安全码, salt, 100000 轮, 32B)` 派生 AES-256-CBC 流密钥 →
-   双向各先过加密流发 16 字节随机块 → 之后全部为 32/64 字节定长包。
-2. 握手：各发 10 个 `Handshake(126)`（随机 Machine1..4），收到对方 Handshake 回
-   `HandshakeAck(127)`（Machine1..4 取反），Ack 校验一致即受信；
-   PC 端对持正确安全码的陌生机器**自动接受**并学习进机器池。
-3. 鼠标包 `Mouse(123)`：相对移动 = X/Y 双轴同时加 ±100000 偏移、dwFlags=0x200（WM_MOUSEMOVE）；
-   点击/滚轮 = X/Y 带 100000 偏移走 PC 端「就地注入」分支（不拉光标）。
-4. 键盘包 `Keyboard(122)`：文本按 UTF-16 码元逐字符发送，dwFlags 自定义位 `0x100` 表示
-   wVk 为码元，PC 端（v2026.11.22.8+，`InputSimulation.SendKey` Unicode 分支，注意
-   KEYEVENTF_UNICODE 时 wVk 必须为 0，填 VK_PACKET 会退化成低字节 ANSI 字符）转
-   `KEYEVENTF_UNICODE` 注入；快捷键走标准 VK 码。
-5. 心跳 `Heartbeat(20)` 每 60 秒；密钥错误 → PC 回 Invalid 包/断开，App 提示「安全码不匹配」。
+## Connecting
 
-## 构建
+1. On the PC, open Boundless Mouse settings and copy the **security key**
+2. In the app: Settings → **Discover** picks up PCs on the same Wi-Fi automatically (or add an IP manually) — tap **Add**
+3. Tap **Connect all** — every PC in the list connects; the touchpad page shows which machine you're controlling
+4. 📎 attachments and the text field are routed to the currently selected machine (chip row on top)
 
-要求：JDK 17、Android SDK（platform 34）。本仓库构建命令（gradle 用系统缓存发行版）：
+Protocol notes (for implementers): fixed-size packets (32/64 B, little-endian) with a checksum byte and a SHA-512-iterated magic number; per-connection keys derived via PBKDF2-HMAC-SHA512 (100k iterations) from the shared security key, then AES-256-CBC streaming. The PC accepts unknown machines that complete the challenge-handshake with the correct key. The PC needs **v2026.11.22.9+** for auto-discovery and **v2026.11.22.13+** for attachments & Chinese input.
+
+## Building
+
+Requires Android SDK (Platform 34) + JDK 17.
 
 ```bash
 cd mobile
-JAVA_HOME="C:\Users\PC\.jdks\temurin-17" gradle :app:assembleDebug
-# 产物: app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleDebug
+# output: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Android Studio 直接打开 `mobile/` 目录亦可。
+Android Studio: open the `mobile/` folder directly.
 
-## 使用
+## Notes
 
-1. PC 端无界鼠标设置页复制安全码；
-2. 手机与 PC 同一局域网，App 填 PC 的局域网 IP（`ipconfig` 查看 IPv4）、端口 15101、安全码；
-3. 连接成功后进入触控板页：
-   - 单指滑动 = 移动鼠标；点按 = 左键；双指点按 = 右键；三指点按 = 中键；
-   - 双指滑动 = 滚轮（横竖都支持）；长按 450ms 后拖动 = 左键拖拽；
-   - 底部输入框打字点「发送」（回车/退格/方向键等走快捷键行）；
-   - 触控板页期间屏幕保持常亮；断线自动重连（密钥错误除外）。
-
-## 已知限制
-
-- 不做屏幕切换/剪贴板同步（PC 间的核心能力保持不变）；
-- 设备名仅 ASCII（协议规定 32 字节 ASCII 机器名）；
-- 快捷键目前无 Ctrl/Alt/Win 组合（后续可加粘滞修饰键）。
+- The phone never touches Tailscale/VPN networks — it connects over whatever IP path reaches the PC (LAN Wi-Fi is the normal case)
+- Device name is ASCII, up to 32 chars (protocol constraint)
+- The PC's pairing key is pre-shared: the phone must enter the same key shown in the PC settings

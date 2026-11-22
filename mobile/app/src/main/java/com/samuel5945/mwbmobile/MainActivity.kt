@@ -154,6 +154,7 @@ private fun isImageName(name: String): Boolean =
 fun AppRoot() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mwb", Context.MODE_PRIVATE) }
+    remember { I18n.pref = prefs.getString("lang", "system") ?: "system"; true }
     val hub = MwbMatrixHub
     val sender = remember(hub.matrix) { hub.matrix?.let { InputSender(it) } }
 
@@ -291,10 +292,20 @@ fun ConnectScreen(
                 Text("⌖", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text("无界鼠标·手机端", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDCE3F2))
-                Text("手机变成电脑的触控板和键盘", fontSize = 11.sp, color = Color(0xFF8A93A8))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(t("无界鼠标·手机端", "Boundless Mouse · Mobile"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDCE3F2))
+                Text(t("手机变成电脑的触控板和键盘", "Turn your phone into a touchpad & keyboard for your PC"), fontSize = 11.sp, color = Color(0xFF8A93A8))
             }
+            Text(
+                if (I18n.isEn()) "中文" else "EN",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable {
+                    val next = if (I18n.isEn()) "zh" else "en"
+                    I18n.pref = next
+                    prefs.edit().putString("lang", next).apply()
+                },
+            )
         }
 
         // 主卡片：目标电脑 + 一键连接
@@ -306,17 +317,17 @@ fun ConnectScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("目标电脑", fontSize = 12.sp, color = Color(0xFF6F7A92))
+                    Text(t("目标电脑", "Target PC"), fontSize = 12.sp, color = Color(0xFF6F7A92))
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        if (discovering) "搜索中…" else "自动发现",
+                        if (discovering) t("搜索中…", "Searching…") else t("自动发现", "Discover"),
                         fontSize = 12.sp,
                         color = if (discovering) Color(0xFF6F7A92) else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable(enabled = !discovering) { startDiscovery() },
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Text(
-                        if (showConfig) "收起配置 ▴" else "修改配置 ▾",
+                        if (showConfig) t("收起配置 ▴", "Hide settings ▴") else t("修改配置 ▾", "Settings ▾"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable { showConfig = !showConfig },
@@ -324,7 +335,7 @@ fun ConnectScreen(
                 }
                 // 已保存的 PC 列表
                 if (pcs.isEmpty()) {
-                    Text("尚未添加电脑：点「自动发现」或展开配置手动添加", fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("尚未添加电脑：点「自动发现」或展开配置手动添加", "No PCs yet: tap Discover, or add one in Settings"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         pcs.forEach { pc ->
@@ -340,7 +351,7 @@ fun ConnectScreen(
                                     Text("${pc.ip}:${pc.port}", fontSize = 11.sp, color = Color(0xFF8A93A8))
                                 }
                                 Text(
-                                    "移除",
+                                    t("移除", "Remove"),
                                     fontSize = 12.sp,
                                     color = Color(0xFFEF9A9A),
                                     modifier = Modifier.clickable { removePc(pc) },
@@ -349,11 +360,11 @@ fun ConnectScreen(
                         }
                     }
                 }
-                Text("设备名：$name", fontSize = 12.sp, color = Color(0xFF8A93A8))
+                Text(t("设备名：$name", "Device name: $name"), fontSize = 12.sp, color = Color(0xFF8A93A8))
 
                 // 发现结果
                 if (discovering) {
-                    Text("正在搜索同网段电脑…", fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("正在搜索同网段电脑…", "Searching the LAN…"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 } else if (discovered.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         discovered.forEach { pc ->
@@ -388,7 +399,7 @@ fun ConnectScreen(
                     }
                 } else if (searchDone) {
                     Text(
-                        "未发现电脑：请确认与本机连同一 WiFi，PC 端为 v2026.11.22.9+",
+                        t("未发现电脑：请确认与本机连同一 WiFi，PC 端为 v2026.11.22.9+", "No PCs found: check same WiFi; PC needs v2026.11.22.9+"),
                         fontSize = 12.sp,
                         color = Color(0xFF8A93A8),
                     )
@@ -414,9 +425,9 @@ fun ConnectScreen(
                 ) {
                     Text(
                         when {
-                            states.any { it.value.second == MwbConnection.State.HANDSHAKING } -> "握手中…"
-                            states.any { it.value.second == MwbConnection.State.CONNECTING } -> "连接中…"
-                            else -> if (pcs.size > 1) "连接全部（${pcs.size} 台）" else "连 接"
+                            states.any { it.value.second == MwbConnection.State.HANDSHAKING } -> t("握手中…", "Handshaking…")
+                            states.any { it.value.second == MwbConnection.State.CONNECTING } -> t("连接中…", "Connecting…")
+                            else -> if (pcs.size > 1) t("连接全部（${pcs.size} 台）", "Connect all (${pcs.size})") else t("连 接", "Connect")
                         },
                         fontSize = 16.sp,
                     )
@@ -430,13 +441,13 @@ fun ConnectScreen(
         val statusText = when {
             states.any { it.value.second == MwbConnection.State.HANDSHAKING } -> "正在握手认证…"
             states.any { it.value.second == MwbConnection.State.CONNECTING } -> "正在连接…"
-            total > 0 && connected == total -> "全部已连接（$connected/$total）"
-            connected > 0 -> "已连接 $connected/$total，其余自动重试中…"
+            total > 0 && connected == total -> t("全部已连接（$connected/$total）", "All connected ($connected/$total)")
+            connected > 0 -> t("已连接 $connected/$total，其余自动重试中…", "Connected $connected/$total — retrying the rest…")
             states.isNotEmpty() -> states.entries
                 .firstNotNullOfOrNull { ent ->
                     ent.value.third?.let { d -> "${ent.value.first}：${compactError(d)}" }
-                } ?: "未连接"
-            else -> "未连接"
+                } ?: t("未连接", "Not connected")
+            else -> t("未连接", "Not connected")
         }
         val (dotColor, textColor) = when {
             states.any { it.value.second == MwbConnection.State.AUTH_FAILED } -> Color(0xFFEF5350) to Color(0xFFEF9A9A)
@@ -472,7 +483,7 @@ fun ConnectScreen(
         // 配置编辑（折叠）
         AnimatedVisibility(visible = showConfig) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("手动添加电脑", fontSize = 12.sp, color = Color(0xFF6F7A92))
+                Text(t("手动添加电脑", "Add a PC manually"), fontSize = 12.sp, color = Color(0xFF6F7A92))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -480,14 +491,14 @@ fun ConnectScreen(
                     OutlinedTextField(
                         value = manualIp,
                         onValueChange = { manualIp = it },
-                        label = { Text("电脑 IP") },
+                        label = { Text(t("电脑 IP", "PC IP")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = manualPort,
                         onValueChange = { manualPort = it.filter { c -> c.isDigit() } },
-                        label = { Text("端口") },
+                        label = { Text(t("端口", "Port")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(0.6f),
@@ -503,13 +514,13 @@ fun ConnectScreen(
                         enabled = manualIp.isNotBlank(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {
-                        Text("添加")
+                        Text(t("添加", "Add"))
                     }
                 }
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it },
-                    label = { Text("安全码（PC 设置页可复制，16 位）") },
+                    label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (copy from PC settings, 16 chars)")) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -517,7 +528,7 @@ fun ConnectScreen(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("设备名（仅字母数字）") },
+                    label = { Text(t("设备名（仅字母数字）", "Device name (letters & digits only)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -526,7 +537,7 @@ fun ConnectScreen(
 
         // 使用说明（折叠）
         Text(
-            if (showHelp) "使用说明 ▴" else "使用说明 ▾",
+            if (showHelp) t("使用说明 ▴", "Guide ▴") else t("使用说明 ▾", "Guide ▾"),
             fontSize = 12.sp,
             color = Color(0xFF6F7A92),
             modifier = Modifier
@@ -541,10 +552,10 @@ fun ConnectScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("· 单指滑动移动鼠标，点按=左键，双指点按=右键，三指点按=中键", fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text("· 双指滑动=滚轮，长按后拖动=左键拖拽", fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text("· 输入框打字（含中文）点发送，直接进电脑并自动回车", fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text("· PC 端需 v2026.11.22.8 及以上", fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· One finger moves; tap = left click; two-finger tap = right; three-finger tap = middle", "· 单指滑动移动鼠标，点按=左键，双指点按=右键，三指点按=中键"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· Two-finger slide = wheel; long-press then drag = left drag", "· 双指滑动=滚轮，长按后拖动=左键拖拽"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· Type in the box (Chinese works) and send — lands on the PC with auto Enter", "· 输入框打字（含中文）点发送，直接进电脑并自动回车"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· PC needs v2026.11.22.8 or newer", "· PC 端需 v2026.11.22.8 及以上"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 }
             }
         }
@@ -607,7 +618,7 @@ fun TouchpadScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         val endpoint = matrix?.currentTargetEndpoint()
         if (endpoint == null) {
-            attachMessage = "✗ 未连接电脑，无法发送附件"
+            attachMessage = t("✗ 未连接电脑，无法发送附件", "✗ Not connected — can't send attachments")
             return@rememberLauncherForActivityResult
         }
         val resolver = context.contentResolver
@@ -707,12 +718,12 @@ fun TouchpadScreen(
                     color = Color(0xFFDCE3F2),
                 )
                 Text(
-                    if (connectedCount > 0) "正在控制 · 已连接 $connectedCount/$totalCount" else "连接中…",
+                    if (connectedCount > 0) t("正在控制 · 已连接 $connectedCount/$totalCount", "Controlling · $connectedCount/$totalCount connected") else t("连接中…", "Connecting…"),
                     fontSize = 11.sp,
                     color = if (connectedCount > 0) Color(0xFF66BB6A) else Color(0xFFFFB74D),
                 )
             }
-            OutlinedButton(onClick = onDisconnect) { Text("断开") }
+            OutlinedButton(onClick = onDisconnect) { Text(t("断开", "Disconnect")) }
         }
 
         detail?.let {
@@ -781,10 +792,10 @@ fun TouchpadScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val keys = listOf(
-                "剪切" to { sender.ctrlPlus(MwbProtocol.VK_X) },
-                "复制" to { sender.ctrlPlus(MwbProtocol.VK_C) },
-                "粘贴" to { sender.ctrlPlus(MwbProtocol.VK_V) },
-                "全选" to { sender.ctrlPlus(MwbProtocol.VK_A) },
+                t("剪切", "Cut") to { sender.ctrlPlus(MwbProtocol.VK_X) },  // keep zh label fallback
+                t("复制", "Copy") to { sender.ctrlPlus(MwbProtocol.VK_C) },
+                t("粘贴", "Paste") to { sender.ctrlPlus(MwbProtocol.VK_V) },
+                t("全选", "Select all") to { sender.ctrlPlus(MwbProtocol.VK_A) },
                 "Esc" to { sender.tapKey(MwbProtocol.VK_ESCAPE, false) },
                 "Del" to { sender.tapKey(MwbProtocol.VK_DELETE, true) },
                 "⏎" to { sender.tapKey(MwbProtocol.VK_RETURN, false) },
@@ -819,7 +830,7 @@ fun TouchpadScreen(
                     .padding(horizontal = 16.dp, vertical = 2.dp),
             ) {
                 Text(
-                    "发送 $name · ${(frac * 100).roundToInt()}%",
+                    t("发送 $name ·", "Sending $name ·") + " ${(frac * 100).roundToInt()}%",
                     fontSize = 12.sp,
                     color = Color(0xFF8A93A8),
                 )
@@ -882,7 +893,7 @@ fun TouchpadScreen(
                                 resummonIme()
                             }
                         },
-                    placeholder = { Text("在此打字，发送到电脑…", color = Color(0xFF6F7A92), maxLines = 1) },
+                    placeholder = { Text(t("在此打字，发送到电脑…", "Type here, sent to the PC…"), color = Color(0xFF6F7A92), maxLines = 1) },
                     shape = RoundedCornerShape(22.dp),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -1065,8 +1076,8 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
         ) {
             Text("⌖", fontSize = 38.sp, color = Color(0xFF3E4A68))
             Spacer(modifier = Modifier.height(8.dp))
-            Text("单指移动 · 点按左键 · 双指滚动", fontSize = 12.sp, color = Color(0xFF414D6C))
-            Text("长按拖拽 · 双指点按右键 · 三指中键", fontSize = 12.sp, color = Color(0xFF364059))
+            Text(t("单指移动 · 点按左键 · 双指滚动", "One finger move · Tap = left · Two-finger scroll"), fontSize = 12.sp, color = Color(0xFF414D6C))
+            Text(t("长按拖拽 · 双指点按右键 · 三指中键", "Long-press drag · Two-finger tap = right · Three-finger tap = middle"), fontSize = 12.sp, color = Color(0xFF364059))
         }
     }
 }
