@@ -141,18 +141,10 @@ private fun savePcs(prefs: android.content.SharedPreferences, list: List<PcConfi
     prefs.edit().putString("pcs", arr.toString()).apply()
 }
 
-/** 把原始异常压缩成人话（状态胶囊用）。 */
-private fun compactError(d: String): String = when {
-    Regex("failed to connect to /([0-9.]+) \\(port (\\d+)\\)").find(d) != null -> {
-        val m = Regex("failed to connect to /([0-9.]+) \\(port (\\d+)\\)").find(d)!!
-        val refused = d.contains("ECONNREFUSED")
-        "无法连接 ${m.groupValues[1]}:${m.groupValues[2]}" +
-            (if (refused) "（电脑端无界鼠标可能未运行）" else "") +
-            "，自动重试中…"
-    }
-    d.contains("安全码") || d.contains("匹配") -> "安全码与该电脑不一致"
-    else -> d.take(80)
-}
+// 原始异常压缩逻辑已移至 MwbMatrixHub.compactError（连接状态归全局 Hub 管理）。
+
+private fun isImageName(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 
 // ------------------------------------------------------------------
 // 根路由：未连接 → 连接页；已连接 → 触控板页
@@ -162,77 +154,59 @@ private fun compactError(d: String): String = when {
 fun AppRoot() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mwb", Context.MODE_PRIVATE) }
+    val hub = MwbMatrixHub
+    val sender = remember(hub.matrix) { hub.matrix?.let { InputSender(it) } }
 
-    var matrix by remember { mutableStateOf<MwbMatrix?>(null) }
-    // hostPort → (label, state, detail)
-    var pcStates by remember {
-        mutableStateOf<Map<String, Triple<String, MwbConnection.State, String?>>>(emptyMap())
-    }
-    var currentTargetLabel by remember { mutableStateOf<String?>(null) }
-    var targetVersion by remember { mutableStateOf(0) }
-
-    fun connectAll() {
-        matrix?.disconnectAll()
-        val pcs = loadPcs(prefs)
-        if (pcs.isEmpty()) return
-        val key = prefs.getString("key", "") ?: ""
-        val name = prefs.getString("name", "") ?: "Android"
-        val machineId = prefs.getInt("machineId", 0).let {
-            if (it == 0) {
-                (1..Int.MAX_VALUE).random().also { id -> prefs.edit().putInt("machineId", id).apply() }
-            } else {
-                it
-            }
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun ensureNotifPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
-        val m = MwbMatrix(pcs, key, name, machineId, object : MwbMatrix.Listener {
-            override fun onMachineState(label: String, hostPort: String, state: MwbConnection.State, detail: String?) {
-                pcStates = pcStates + (hostPort to Triple(label, state, detail))
-            }
-
-            override fun onTargetSwitched(label: String?) {
-                currentTargetLabel = label
-                targetVersion++
-            }
-        })
-        matrix = m
-        m.connectAll()
     }
 
-    fun disconnectAll() {
-        matrix?.disconnectAll()
-        matrix = null
-        pcStates = emptyMap()
-        currentTargetLabel = null
-    }
-
-    val anyWorking = pcStates.any {
-        it.value.second in listOf(MwbConnection.State.CONNECTED, MwbConnection.State.HANDSHAKING, MwbConnection.State.CONNECTING)
-    }
-    val sender = remember(matrix) { matrix?.let { InputSender(it) } }
-
-    val m = matrix
-    if (m != null && anyWorking && sender != null) {
-        val connectedCount = pcStates.count { it.value.second == MwbConnection.State.CONNECTED }
-        val failedDetail = pcStates.entries
-            .firstOrNull { it.value.second == MwbConnection.State.AUTH_FAILED || it.value.second == MwbConnection.State.DISCONNECTED }
-            ?.let { "${it.value.first}：${it.value.third?.let { d -> compactError(d) } ?: "未连接"}" }
+    val m = hub.matrix
+    if (m != null && hub.anyWorking && sender != null) {
         TouchpadScreen(
-            currentTarget = currentTargetLabel,
-            connectedCount = connectedCount,
-            totalCount = pcStates.size,
-            machineChips = m.connectedChips(),
-            chipsVersion = targetVersion + pcStates.size,
-            detail = failedDetail,
+            currentTarget = hub.uiCurrentTargetLabel,
+            connectedCount = hub.connectedCount,
+            totalCount = hub.totalCount,
+            machineChips = m.chips,
+            chipsVersion = hub.uiTargetVersion,
+            detail = hub.failedDetail,
             matrix = m,
             sender = sender,
-            onDisconnect = ::disconnectAll,
+            onDisconnect = {
+                hub.disconnectAll()
+                MwbService.stop(context)
+            },
             onSwitchMachine = { id -> m.switchTo(id) },
         )
     } else {
         ConnectScreen(
             prefs = prefs,
-            states = pcStates,
-            onConnect = { connectAll() },
+            states = hub.uiStates,
+            onConnect = {
+                ensureNotifPermission()
+                MwbService.start(context)
+                val machineId = prefs.getInt("machineId", 0).let {
+                    if (it == 0) {
+                        (1..Int.MAX_VALUE).random().also { id -> prefs.edit().putInt("machineId", id).apply() }
+                    } else {
+                        it
+                    }
+                }
+                hub.connectAll(
+                    loadPcs(prefs),
+                    prefs.getString("key", "") ?: "",
+                    prefs.getString("name", "") ?: "Android",
+                    machineId,
+                )
+            },
         )
     }
 }
@@ -622,26 +596,20 @@ fun TouchpadScreen(
         keyboard?.show()
     }
 
-    // 附件发送（图片/视频/任意文件 → 当前控制目标电脑）
+    // 附件直传：选完立即开始传输；传输期间打的文字会暂存，传完与电脑路径合成一条消息
     var attachProgress by remember { mutableStateOf<Pair<String, Float>?>(null) }
+    // 完成/失败提示：持久显示（带电脑保存路径），点一下才清掉
     var attachMessage by remember { mutableStateOf<String?>(null) }
+    // 传输期间按 ➤ 暂存的文字：传完随路径一起注入
+    var committedText by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(attachMessage) {
-        if (attachMessage != null) {
-            kotlinx.coroutines.delay(6000)
-            attachMessage = null
-        }
-    }
-
-    fun sendAttachment(uri: Uri) {
+    val pickAttachment = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
         val endpoint = matrix?.currentTargetEndpoint()
         if (endpoint == null) {
             attachMessage = "✗ 未连接电脑，无法发送附件"
-            return
+            return@rememberLauncherForActivityResult
         }
-        // 文件端口 = 主控端口 + 2（PC 端 PhoneFileServer 监听 TcpPort+3）。
-        // 直接发主控端口会灌坏握手通道且手机侧 TCP 写入仍「成功」，造成假完成。
-        val filePort = endpoint.second + 2
         val resolver = context.contentResolver
         val meta = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
             if (c.moveToFirst()) {
@@ -649,19 +617,20 @@ fun TouchpadScreen(
                 val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
                 Pair(
                     if (nameIdx >= 0) c.getString(nameIdx)?.takeIf { it.isNotEmpty() } ?: "附件" else "附件",
-                    if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx) else -1L,
+                    if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx) else 0L,
                 )
             } else {
-                "附件" to -1L
+                "附件" to 0L
             }
-        } ?: ("附件" to -1L)
+        } ?: ("附件" to 0L)
         val name = meta.first
-        val sizeHint = meta.second
+        val sizeHint = maxOf(meta.second, 0L)
 
+        // 选完立即开始传输，不等发送
         attachProgress = name to 0f
         MwbFileSender.send(
             endpoint.first,
-            filePort,
+            endpoint.second + 2, // 文件端口 = 主控端口 + 2（PC 端 PhoneFileServer）
             name,
             {
                 val size = if (sizeHint > 0) sizeHint else
@@ -672,28 +641,40 @@ fun TouchpadScreen(
             { sent, total -> attachProgress = name to (sent.toFloat() / total) },
             { ok, msg ->
                 attachProgress = null
-                attachMessage = (if (ok) "✓" else "✗") + " $name：$msg" +
-                    (if (ok) "（已存电脑 下载\\无界鼠标手机端\\）" else "")
+                val committed = committedText
+                committedText = null
+                if (!ok) {
+                    attachMessage = "✗ $name：$msg"
+                    committed?.let {
+                        sender.sendText(it)
+                        sender.tapKey(MwbProtocol.VK_RETURN)
+                    }
+                } else {
+                    // 传完：注入电脑路径到焦点输入框。带暂存文字时连文字一起回车发送；
+                    // 仅附件时不自动回车，是否发送由用户在电脑上决定
+                    if (committed != null) {
+                        sender.sendText("📎 已传：下载\\无界鼠标手机端\\$name ｜ $committed")
+                        sender.tapKey(MwbProtocol.VK_RETURN)
+                    } else {
+                        sender.sendText("📎 已传：下载\\无界鼠标手机端\\$name")
+                    }
+                }
             },
         )
     }
 
-    val pickAttachment = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) sendAttachment(uri)
-    }
-
     fun sendNow() {
         val text = inputValue.text
+        if (text.isEmpty()) return
         inputValue = TextFieldValue("")
-        if (text.isNotEmpty()) {
-            sender.sendText(text)
-            // 发送即回车：文本落到电脑后自动补一次 Enter，聊天/搜索框场景一条龙
-            sender.tapKey(MwbProtocol.VK_RETURN)
+
+        if (attachProgress != null) {
+            // 附件传输中：暂存文字，传完与电脑路径合并成一条消息
+            committedText = ((committedText?.let { "$it\n" } ?: "") + text)
+            return
         }
-        // 发送后主动交出焦点，键盘确定性收起。下次点输入框是「全新聚焦」，
-        // 走系统标准路径唤起 IME——实测对 WeType 等厂商输入法最可靠；
-        // 字段保持焦点时的重复 show() 会被 WeType 忽略，导致幽灵状态（系统
-        // 认为键盘已显示、实际不弹出）。
+        sender.sendText(text)
+        sender.tapKey(MwbProtocol.VK_RETURN)
         focusManager.clearFocus()
     }
 
@@ -851,13 +832,24 @@ fun TouchpadScreen(
                 )
             }
         }
+        // 发送结果（持久显示：选择器回来后也能看到路径，点一下清掉）
         attachMessage?.let { msg ->
-            Text(
-                msg,
-                fontSize = 12.sp,
-                color = if (msg.startsWith("✓")) Color(0xFF9CCC9E) else Color(0xFFEF9A9A),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (msg.startsWith("✓")) Color(0xFF12261A) else Color(0xFF2A1518),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .clickable { attachMessage = null },
+            ) {
+                Text(
+                    msg,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = if (msg.startsWith("✓")) Color(0xFF9CCC9E) else Color(0xFFEF9A9A),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
 
         // 一体化输入条：📎 附件 + 输入框 + ➤ 圆形发送钮

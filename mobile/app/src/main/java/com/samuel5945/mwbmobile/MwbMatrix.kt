@@ -8,12 +8,11 @@ data class PcConfig(val ip: String, val port: Int, val label: String)
 /**
  * 多机矩阵：同时连接矩阵内所有可达 PC，输入事件路由到「当前控制目标」。
  *
- * 工作方式与 PC 间矩阵一致：
- * - 手机对每台 PC 独立握手（各自学习对方的 MachineID）；
- * - PC 端鼠标滑到屏幕边缘时，会向控制器（手机）发 NextMachine 指令，
- *   矩阵收到后把后续输入的路由目标切到新机器（手机必须与其有直连，
- *   因为 MWB 是 P2P 矩阵，本机不转发别的目标地址的包）；
- * - 触控板页可手动点选当前控制目标。
+ * 线程纪律（重要——曾因连接线程直写 Compose 快照状态卡死主线程重组）：
+ * - 本类对外的 chips/connectedCount/currentTarget* 全部是 @Volatile 普通字段，
+ *   由连接线程回调刷新，**不含任何 Compose 快照状态写**；
+ * - Compose 可观察的 UI 镜像由 MwbMatrixHub 在主线程统一同步；
+ * - connectionsLock 仅保护列表增删改查，临界区内无 IO/无 Compose 写。
  */
 class MwbMatrix(
     private val pcs: List<PcConfig>,
@@ -38,6 +37,15 @@ class MwbMatrix(
     private val connections = mutableListOf<MwbConnection>()
     private val labelById = mutableMapOf<Int, String>()
 
+    // ---- @Volatile 普通字段：连接线程写，UI 主线程读（经 Hub 同步到 Compose 状态）----
+    @Volatile
+    var chips: List<MachineChip> = emptyList()
+        private set
+
+    @Volatile
+    var connectedCount: Int = 0
+        private set
+
     @Volatile
     var currentTargetId: Int = 0
         private set
@@ -45,6 +53,9 @@ class MwbMatrix(
     @Volatile
     var currentTargetLabel: String? = null
         private set
+
+    @Volatile
+    private var currentTargetConn: MwbConnection? = null
 
     fun connectAll() {
         synchronized(connectionsLock) {
@@ -65,13 +76,18 @@ class MwbMatrix(
     }
 
     fun disconnectAll() {
-        synchronized(connectionsLock) {
-            connections.forEach { it.close() }
+        val conns = synchronized(connectionsLock) {
+            val c = connections.toList()
             connections.clear()
+            c
         }
         synchronized(labelById) { labelById.clear() }
+        conns.forEach { it.close() }
+        chips = emptyList()
+        connectedCount = 0
         currentTargetId = 0
         currentTargetLabel = null
+        currentTargetConn = null
         listener.onTargetSwitched(null)
     }
 
@@ -85,6 +101,7 @@ class MwbMatrix(
                 setCurrent(conn.pcMachineId)
             }
         }
+        refreshSnapshot()
         listener.onMachineState(pc.label, "${pc.ip}:${pc.port}", s, d)
     }
 
@@ -93,26 +110,24 @@ class MwbMatrix(
         val label = synchronized(labelById) { labelById[id] } ?: return
         currentTargetId = id
         currentTargetLabel = label
+        refreshSnapshot()
         Log.i(TAG, "target switched -> $label ($id)")
         listener.onTargetSwitched(label)
     }
 
-    private fun target(): MwbConnection? = synchronized(connectionsLock) {
-        connections.firstOrNull {
+    /** 重算快照（连接线程回调中调用；读列表需短暂拿锁，主线程零锁消费）。 */
+    private fun refreshSnapshot() {
+        val conns = synchronized(connectionsLock) { connections.toList() }
+        chips = conns
+            .filter { it.state == MwbConnection.State.CONNECTED && it.pcMachineId != 0 }
+            .map { MachineChip(it.label, it.pcMachineId, it.pcMachineId == currentTargetId) }
+        connectedCount = chips.size
+        currentTargetConn = conns.firstOrNull {
             it.pcMachineId == currentTargetId && it.state == MwbConnection.State.CONNECTED
         }
     }
 
-    /** 当前已连接机器的 chips（触控板页手动切换用）。 */
-    fun connectedChips(): List<MachineChip> = synchronized(connectionsLock) {
-        connections
-            .filter { it.state == MwbConnection.State.CONNECTED && it.pcMachineId != 0 }
-            .map { MachineChip(it.label, it.pcMachineId, it.pcMachineId == currentTargetId) }
-    }
-
-    fun connectedCount(): Int = synchronized(connectionsLock) {
-        connections.count { it.state == MwbConnection.State.CONNECTED }
-    }
+    private fun target(): MwbConnection? = currentTargetConn
 
     fun switchTo(machineId: Int) = setCurrent(machineId)
 
