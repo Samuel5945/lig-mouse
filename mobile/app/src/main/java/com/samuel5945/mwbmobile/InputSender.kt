@@ -113,6 +113,14 @@ class InputSender(private val host: MwbInputHost) {
         host.sendKey(MwbProtocol.VK_CONTROL, MwbProtocol.LLKHF_UP)
     }
 
+    /** Shift+Enter：聊天/输入框内换行（不提交消息）。 */
+    fun shiftEnter() {
+        host.sendKey(MwbProtocol.VK_SHIFT, 0)
+        host.sendKey(MwbProtocol.VK_RETURN, 0)
+        host.sendKey(MwbProtocol.VK_RETURN, MwbProtocol.LLKHF_UP)
+        host.sendKey(MwbProtocol.VK_SHIFT, MwbProtocol.LLKHF_UP)
+    }
+
     companion object {
         private const val MOVE_FLUSH_INTERVAL_MS = 8L
     }

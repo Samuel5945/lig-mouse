@@ -58,6 +58,7 @@ object MwbProtocol {
     const val VK_BACK = 0x08
     const val VK_TAB = 0x09
     const val VK_RETURN = 0x0D
+    const val VK_SHIFT = 0x10
     const val VK_ESCAPE = 0x1B
     const val VK_CONTROL = 0x11
     const val VK_HOME = 0x24

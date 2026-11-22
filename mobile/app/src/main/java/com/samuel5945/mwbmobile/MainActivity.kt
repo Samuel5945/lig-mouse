@@ -552,10 +552,10 @@ fun ConnectScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(t("1 finger: move · tap: left · 2-finger tap: right · 3: middle", "· 单指滑动移动鼠标，点按=左键，双指点按=右键，三指点按=中键"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("2 fingers: scroll · long-press: drag", "· 双指滑动=滚轮，长按后拖动=左键拖拽"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("Type here — lands on the PC, auto Enter", "· 输入框打字（含中文）点发送，直接进电脑并自动回车"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("PC needs v2026.11.22.8+", "· PC 端需 v2026.11.22.8 及以上"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 单指滑动移动鼠标，点按=左键，双指点按=右键，三指点按=中键", "1 finger: move · tap: left · 2-finger tap: right · 3: middle"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 双指滑动=滚轮，长按后拖动=左键拖拽", "2 fingers: scroll · long-press: drag"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 输入框打字（含中文）点发送，直接进电脑并自动回车", "Type here — lands on the PC, auto Enter"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· PC 端需 v2026.11.22.8 及以上", "PC needs v2026.11.22.8+"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 }
             }
         }
@@ -613,6 +613,8 @@ fun TouchpadScreen(
     var attachMessage by remember { mutableStateOf<String?>(null) }
     // 传输期间按 ➤ 暂存的文字：传完随路径一起注入
     var committedText by remember { mutableStateOf<String?>(null) }
+    // 附件回调统一回主线程写 Compose 状态
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val pickAttachment = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -637,7 +639,7 @@ fun TouchpadScreen(
         val name = meta.first
         val sizeHint = maxOf(meta.second, 0L)
 
-        // 选完立即开始传输，不等发送
+        // 选完立即开始传输，不等发送。所有 Compose 状态写一律 post 回主线程
         attachProgress = name to 0f
         MwbFileSender.send(
             endpoint.first,
@@ -649,25 +651,42 @@ fun TouchpadScreen(
                 if (size <= 0) throw IOException("无法获取文件大小")
                 size to (resolver.openInputStream(uri) ?: throw IOException("无法读取附件"))
             },
-            { sent, total -> attachProgress = name to (sent.toFloat() / total) },
+            { sent, total -> mainHandler.post { attachProgress = name to (sent.toFloat() / total) } },
             { ok, msg ->
-                attachProgress = null
-                val committed = committedText
-                committedText = null
-                if (!ok) {
-                    attachMessage = "✗ $name：$msg"
-                    committed?.let {
-                        sender.sendText(it)
-                        sender.tapKey(MwbProtocol.VK_RETURN)
-                    }
-                } else {
-                    // 传完：注入电脑路径到焦点输入框。带暂存文字时连文字一起回车发送；
-                    // 仅附件时不自动回车，是否发送由用户在电脑上决定
-                    if (committed != null) {
-                        sender.sendText("📎 已传：下载\\无界鼠标手机端\\$name ｜ $committed")
-                        sender.tapKey(MwbProtocol.VK_RETURN)
+                mainHandler.post {
+                    attachProgress = null
+                    val committed = committedText
+                    committedText = null
+                    // 传输期间又打的新文字一并带上
+                    val extra = inputValue.text
+                    if (extra.isNotEmpty()) inputValue = TextFieldValue("")
+
+                    if (!ok) {
+                        attachMessage = t("✗ $name：$msg", "✗ $name: $msg")
+                        // 传失败：文字兜底照发，不丢输入
+                        val fallbackLines = listOfNotNull(committed, extra.takeIf { it.isNotBlank() })
+                        fallbackLines.forEachIndexed { i2, line ->
+                            if (i2 > 0) sender.shiftEnter()
+                            sender.sendText(line)
+                        }
+                        if (fallbackLines.isNotEmpty()) {
+                            sender.tapKey(MwbProtocol.VK_RETURN)
+                        }
                     } else {
-                        sender.sendText("📎 已传：下载\\无界鼠标手机端\\$name")
+                        // 传完：路径行 +（暂存/新打的文字）多行注入（Shift+Enter 换行），
+                        // 有文字/多行时回车发送整条；仅路径时留在输入框由用户决定
+                        val msgLines = buildList {
+                            add(t("📎 已传：下载\\无界鼠标手机端\\$name", "📎 Sent: Downloads\\无界鼠标手机端\\$name"))
+                            committed?.takeIf { it.isNotBlank() }?.split('\n')?.forEach { add(it) }
+                            extra.takeIf { it.isNotBlank() }?.split('\n')?.forEach { add(it) }
+                        }
+                        msgLines.forEachIndexed { i3, line ->
+                            if (i3 > 0) sender.shiftEnter()
+                            sender.sendText(line)
+                        }
+                        if (msgLines.size > 1 || committed != null || extra.isNotBlank()) {
+                            sender.tapKey(MwbProtocol.VK_RETURN)
+                        }
                     }
                 }
             },
@@ -681,7 +700,7 @@ fun TouchpadScreen(
 
         if (attachProgress != null) {
             // 附件传输中：暂存文字，传完与电脑路径合并成一条消息
-            committedText = ((committedText?.let { "$it\n" } ?: "") + text)
+            committedText = (committedText?.plus("\n") ?: "") + text
             return
         }
         sender.sendText(text)
