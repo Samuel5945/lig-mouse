@@ -12,6 +12,7 @@ A standalone build of **Mouse Without Borders** extracted from the [Microsoft Po
 - Pairing needs only a machine name + security key — TCP 15100 / 15101
 - Runs standalone: no PowerToys host app, writes nothing to PowerToys settings
 - Stays in the tray; double-clicking the exe again summons the running instance's settings window
+- Bilingual settings UI: one-click「EN / 中文」toggle in the title bar; defaults to the system language
 - Single-file build embeds the .NET 10 runtime — target machines need no extra runtime
 
 ## Mobile App (Android)
