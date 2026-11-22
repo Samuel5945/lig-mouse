@@ -12,6 +12,10 @@ Turn your Android phone into a touchpad & keyboard for the PCs in your [Boundles
 - **Background persistence**: a foreground service keeps the connections alive while you browse the file picker, lock the screen or switch apps
 - **UI language**: 中文 / English, switchable in-app (defaults to system language)
 
+| 中文 UI | English UI |
+| --- | --- |
+| <img src="../docs/mobile-touchpad-zh.png" width="270"> | <img src="../docs/mobile-touchpad-en.png" width="270"> |
+
 ## Connecting
 
 1. On the PC, open Boundless Mouse settings and copy the **security key**

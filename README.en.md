@@ -25,6 +25,10 @@ Use your phone as a touchpad & keyboard for any PC in the matrix:
 - **Auto-discovery**: UDP broadcast finds PCs on the same Wi-Fi — no manual IP entry
 - **UI language**: 中文 / English, switchable in-app
 
+| 中文 UI | English UI |
+| --- | --- |
+| <img src="docs/mobile-touchpad-zh.png" width="270"> | <img src="docs/mobile-touchpad-en.png" width="270"> |
+
 Build & details: [mobile/README.md](mobile/README.md) · 中文说明: [mobile/README.zh-CN.md](mobile/README.zh-CN.md)
 
 ## Download

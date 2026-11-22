@@ -33,6 +33,10 @@ JAVA_HOME="C:\Users\PC\.jdks\temurin-17" gradle :app:assembleDebug
 
 Android Studio 直接打开 `mobile/` 目录亦可。
 
+| 中文界面 | English UI |
+| --- | --- |
+| <img src="../docs/mobile-touchpad-zh.png" width="270"> | <img src="../docs/mobile-touchpad-en.png" width="270"> |
+
 ## 使用
 
 1. PC 端无界鼠标设置页复制安全码；

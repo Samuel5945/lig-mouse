@@ -25,6 +25,10 @@
 - **多机矩阵**：手机同时连接矩阵内全部电脑，跟随 PC 屏幕边缘切换，也可点 chips 手动切换目标
 - **自动发现**：UDP 广播免手输 IP；**后台驻留**：前台服务保活，选视频/锁屏不断连
 
+| 中文界面 | English UI |
+| --- | --- |
+| <img src="docs/mobile-touchpad-zh.png" width="270"> | <img src="docs/mobile-touchpad-en.png" width="270"> |
+
 详见 [mobile/README.zh-CN.md](mobile/README.zh-CN.md)（[English](mobile/README.md)）。
 
 ## 下载
