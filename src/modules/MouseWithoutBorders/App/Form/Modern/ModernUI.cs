@@ -5,6 +5,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
+using MouseWithoutBorders.Class;
+
 namespace MouseWithoutBorders
 {
     internal static class ModernTheme
@@ -434,7 +436,7 @@ namespace MouseWithoutBorders
                     e.Graphics.FillRectangle(brush, baseRect);
                 }
 
-                string caption = string.IsNullOrEmpty(name) ? "空" : name;
+                string caption = string.IsNullOrEmpty(name) ? I18n.T("空", "Empty") : name;
                 Rectangle textRect = new Rectangle(screen.X + 4, screen.Y + screen.Height / 2 - (int)(10 * scale), screen.Width - 8, (int)(20 * scale));
                 TextRenderer.DrawText(e.Graphics, caption, ModernTheme.Font(8.5f, local ? FontStyle.Bold : FontStyle.Regular), textRect, local ? ModernTheme.Accent : ModernTheme.TextSecondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }

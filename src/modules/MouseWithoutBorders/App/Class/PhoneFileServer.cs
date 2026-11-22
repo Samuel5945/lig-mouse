@@ -1,4 +1,4 @@
-// Copyright (c) Microsoft Corporation
+﻿// Copyright (c) Microsoft Corporation
 // The Microsoft Corporation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
@@ -148,7 +148,7 @@ internal static class PhoneFileServer
             long size = ReadInt64(stream);
             if (size <= 0 || size > MaxFileSize)
             {
-                Common.ShowToolTip($"手机传来的文件超出大小上限（{size} 字节）。", 3000);
+                Common.ShowToolTip(I18n.T($"手机传来的文件超出大小上限（{size} 字节）。", $"File from the phone exceeds the size limit ({size} bytes)."), 3000);
                 return;
             }
 
@@ -176,9 +176,9 @@ internal static class PhoneFileServer
             Common.ShowToolTip(
                 isImage
                     ? (useClipboard
-                        ? $"已收到手机传来的 {fileName}（{path}），图片已放入剪贴板，Ctrl+V 即可粘贴。"
-                        : $"已收到手机传来的 {fileName}（{path}）。图片较大未入剪贴板。")
-                    : $"已收到手机传来的 {fileName}（{path}）。",
+                        ? I18n.T($"已收到手机传来的 {fileName}（{path}），图片已放入剪贴板，Ctrl+V 即可粘贴。", $"Received {fileName} ({path}) from the phone. The image is on the clipboard — press Ctrl+V to paste.")
+                        : I18n.T($"已收到手机传来的 {fileName}（{path}）。图片较大未入剪贴板。", $"Received {fileName} ({path}) from the phone. The image is too large for the clipboard."))
+                    : I18n.T($"已收到手机传来的 {fileName}（{path}）。", $"Received {fileName} ({path}) from the phone."),
                 4000);
         }
         finally

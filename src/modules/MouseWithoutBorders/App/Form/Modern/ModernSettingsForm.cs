@@ -59,6 +59,7 @@ namespace MouseWithoutBorders
         private ChromePanel titleBarPanel;
         private FlatButton minBtn;
         private FlatButton closeBtn;
+        private FlatButton langBtn;
         private readonly List<NavItem> navItems = new List<NavItem>();
         private readonly List<Panel> pages = new List<Panel>();
         private Label statusPill;
@@ -82,6 +83,7 @@ namespace MouseWithoutBorders
         {
             if (instance == null || instance.IsDisposed)
             {
+                I18n.Reload();
                 instance = new ModernSettingsForm();
             }
 
@@ -127,7 +129,7 @@ namespace MouseWithoutBorders
             ShowInTaskbar = false;
             Font = ModernTheme.Font(9f, FontStyle.Regular);
             DoubleBuffered = true;
-            Text = "无界鼠标";
+            Text = I18n.T("无界鼠标", "Boundless Mouse");
 
             titleBarPanel = BuildTitleBar();
             Controls.Add(titleBarPanel);
@@ -404,7 +406,16 @@ namespace MouseWithoutBorders
             int buttonGap = (int)Math.Round(2 * uiScale);
             int statusGap = (int)Math.Round(30 * uiScale);
             closeBtn.Location = new Point(titleBarPanel.Width - closeBtn.Width - rightPad, closeBtn.Top);
-            minBtn.Location = new Point(closeBtn.Left - buttonGap - minBtn.Width, minBtn.Top);
+            if (langBtn != null)
+            {
+                langBtn.Location = new Point(closeBtn.Left - buttonGap - langBtn.Width, langBtn.Top);
+                minBtn.Location = new Point(langBtn.Left - buttonGap - minBtn.Width, minBtn.Top);
+            }
+            else
+            {
+                minBtn.Location = new Point(closeBtn.Left - buttonGap - minBtn.Width, minBtn.Top);
+            }
+
             statusPill.Location = new Point(minBtn.Left - statusGap - statusPill.Width, statusPill.Top);
         }
 
@@ -546,7 +557,7 @@ namespace MouseWithoutBorders
 
             Label title = new Label
             {
-                Text = "无界鼠标",
+                Text = I18n.T("无界鼠标", "Boundless Mouse"),
                 Font = ModernTheme.Font(12.5f, FontStyle.Bold),
                 ForeColor = ModernTheme.TextPrimary,
                 AutoSize = true,
@@ -568,7 +579,7 @@ namespace MouseWithoutBorders
 
             statusPill = new Label
             {
-                Text = "● 未连接",
+                Text = I18n.T("● 未连接", "● Not connected"),
                 Font = ModernTheme.Font(9f, FontStyle.Bold),
                 ForeColor = ModernTheme.TextMuted,
                 TextAlign = ContentAlignment.MiddleRight,
@@ -600,6 +611,22 @@ namespace MouseWithoutBorders
             };
             closeBtn.Click += (s, e) => Close();
             bar.Controls.Add(closeBtn);
+
+            // 语言切换按钮：改偏好后重建窗体（ShowSingleton 对已释放实例会 new 新的）。
+            langBtn = new FlatButton
+            {
+                Text = I18n.IsEn ? "中文" : "EN",
+                Subtle = true,
+                Size = new Size(44, 30),
+                Location = new Point(closeBtn.Left - 46, 17),
+            };
+            langBtn.Click += (s, e) =>
+            {
+                I18n.Pref = I18n.IsEn ? "zh" : "en";
+                Close();
+                ShowSingleton();
+            };
+            bar.Controls.Add(langBtn);
 
             bar.MouseDown += (s, e) =>
             {
@@ -648,7 +675,7 @@ namespace MouseWithoutBorders
                 }
             };
 
-            string[] captions = new[] { "连接与配对", "屏幕布局", "选项", "关于" };
+            string[] captions = new[] { I18n.T("连接与配对", "Connection"), I18n.T("屏幕布局", "Screen Layout"), I18n.T("选项", "Options"), I18n.T("关于", "About") };
             for (int i = 0; i < captions.Length; i++)
             {
                 NavItem item = new NavItem
@@ -666,7 +693,7 @@ namespace MouseWithoutBorders
 
             FlatButton advanced = new FlatButton
             {
-                Text = "高级设置（旧界面）",
+                Text = I18n.T("高级设置（旧界面）", "Advanced (classic UI)"),
                 Subtle = true,
                 Size = new Size(188, 32),
                 Location = new Point(10, 0),
@@ -676,7 +703,7 @@ namespace MouseWithoutBorders
 
             Label version = new Label
             {
-                Text = "版本 " + Application.ProductVersion + "\r\n源码编译 · 自包含 .NET 10",
+                Text = I18n.T("版本 ", "Version ") + Application.ProductVersion + "\r\n" + I18n.T("源码编译 · 自包含 .NET 10", "Source build · self-contained .NET 10"),
                 Font = ModernTheme.Font(8f, FontStyle.Regular),
                 ForeColor = ModernTheme.TextMuted,
                 AutoSize = false,
@@ -715,7 +742,7 @@ namespace MouseWithoutBorders
 
         private void BuildPages()
         {
-            string[] captions = new[] { "连接与配对", "屏幕布局", "选项", "关于" };
+            string[] captions = new[] { I18n.T("连接与配对", "Connection"), I18n.T("屏幕布局", "Screen Layout"), I18n.T("选项", "Options"), I18n.T("关于", "About") };
             for (int i = 0; i < captions.Length; i++)
             {
                 Panel page = new Panel
@@ -838,10 +865,10 @@ namespace MouseWithoutBorders
 
         private void BuildConnectPage(Panel page)
         {
-            AddHeading(page, "连接与配对", "两台电脑使用同一个安全码，就能互相控制鼠标和键盘。");
+            AddHeading(page, I18n.T("连接与配对", "Connection"), I18n.T("两台电脑使用同一个安全码，就能互相控制鼠标和键盘。", "Two PCs with the same security key can control each other's mouse and keyboard."));
 
-            RoundedCard machineCard = AddCard(page, 0, 66, 704, 180, "本机", "把这台电脑的机器名和安全码填到另一台电脑上。");
-            AddText(machineCard, "机器名", 22, 70, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            RoundedCard machineCard = AddCard(page, 0, 66, 704, 180, I18n.T("本机", "This PC"), I18n.T("把这台电脑的机器名和安全码填到另一台电脑上。", "Fill this PC's machine name and security key into the other PC."));
+            AddText(machineCard, I18n.T("机器名", "Machine name"), 22, 70, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             string machineName = Common.MachineName?.Trim();
             if (string.IsNullOrEmpty(machineName))
             {
@@ -849,10 +876,10 @@ namespace MouseWithoutBorders
             }
 
             AddText(machineCard, machineName, 112, 68, 10f, FontStyle.Bold, ModernTheme.TextPrimary, 250);
-            AddText(machineCard, "机器 ID", 380, 70, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            AddText(machineCard, I18n.T("机器 ID", "Machine ID"), 380, 70, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             AddText(machineCard, Setting.Values.MachineId.ToString(), 442, 68, 10f, FontStyle.Bold, ModernTheme.TextPrimary);
 
-            AddText(machineCard, "安全码", 22, 112, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            AddText(machineCard, I18n.T("安全码", "Security key"), 22, 112, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             keyBox = AddFlatTextBox(machineCard, 112, 108, 300, true);
             keyBox.Text = Setting.Values.PairingKeyDisplayText;
             keyBox.Leave += (s, e) =>
@@ -866,20 +893,20 @@ namespace MouseWithoutBorders
 
             keyRevealButton = new FlatButton
             {
-                Text = "显示",
+                Text = I18n.T("显示", "Show"),
                 Size = new Size(58, 32),
                 Location = new Point(420, 107),
             };
             keyRevealButton.Click += (s, e) =>
             {
                 keyBox.UseSystemPasswordChar = !keyBox.UseSystemPasswordChar;
-                keyRevealButton.Text = keyBox.UseSystemPasswordChar ? "显示" : "隐藏";
+                keyRevealButton.Text = keyBox.UseSystemPasswordChar ? I18n.T("显示", "Show") : I18n.T("隐藏", "Hide");
             };
             machineCard.Controls.Add(keyRevealButton);
 
             FlatButton copy = new FlatButton
             {
-                Text = "复制",
+                Text = I18n.T("复制", "Copy"),
                 Size = new Size(58, 32),
                 Location = new Point(486, 107),
             };
@@ -888,18 +915,18 @@ namespace MouseWithoutBorders
                 try
                 {
                     System.Windows.Forms.Clipboard.SetText(keyBox.Text);
-                    Common.ShowToolTip("安全码已复制。", 2000);
+                    Common.ShowToolTip(I18n.T("安全码已复制。", "Security key copied."), 2000);
                 }
                 catch
                 {
-                    MessageBox.Show(this, "复制失败，请手动选择文本复制。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, I18n.T("复制失败，请手动选择文本复制。", "Copy failed — select the text and copy it manually."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
             machineCard.Controls.Add(copy);
 
             FlatButton newKey = new FlatButton
             {
-                Text = "重新生成",
+                Text = I18n.T("重新生成", "Regenerate"),
                 Size = new Size(90, 32),
                 Location = new Point(554, 107),
             };
@@ -908,14 +935,14 @@ namespace MouseWithoutBorders
             newKey.Click += (s, e) => GenerateNewKey();
             machineCard.Controls.Add(newKey);
 
-            AddText(machineCard, "改动安全码后，另一台电脑也要填成一样的值才能重新连上。", 112, 150, 8f, FontStyle.Regular, ModernTheme.TextMuted, 520);
+            AddText(machineCard, I18n.T("改动安全码后，另一台电脑也要填成一样的值才能重新连上。", "After changing the key, the other PC must be set to the same value to reconnect."), 112, 150, 8f, FontStyle.Regular, ModernTheme.TextMuted, 520);
 
-            RoundedCard pairCard = AddCard(page, 0, 254, 704, 148, "添加另一台电脑", "填对方的机器名，然后点连接。两台电脑都要运行无界鼠标。");
-            AddText(pairCard, "对方机器名", 22, 66, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            RoundedCard pairCard = AddCard(page, 0, 254, 704, 148, I18n.T("添加另一台电脑", "Add another PC"), I18n.T("填对方的机器名，然后点连接。两台电脑都要运行无界鼠标。", "Enter the other PC's machine name, then click Connect. Both PCs must run Boundless Mouse."));
+            AddText(pairCard, I18n.T("对方机器名", "Other machine name"), 22, 66, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             targetBox = AddFlatTextBox(pairCard, 112, 62, 300);
             FlatButton connect = new FlatButton
             {
-                Text = "连接",
+                Text = I18n.T("连接", "Connect"),
                 Primary = true,
                 Size = new Size(96, 34),
                 Location = new Point(424, 62),
@@ -923,19 +950,19 @@ namespace MouseWithoutBorders
             connect.Click += (s, e) => ConnectTarget();
             pairCard.Controls.Add(connect);
 
-            connectionState = AddText(pairCard, "● 未连接", 22, 104, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
-            AddText(pairCard, "若一直连不上：确认两台电脑在同一局域网、防火墙放行 TCP 15100 和 15101、安全码完全一致。", 22, 128, 8f, FontStyle.Regular, ModernTheme.TextMuted, 650);
+            connectionState = AddText(pairCard, I18n.T("● 未连接", "● Not connected"), 22, 104, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
+            AddText(pairCard, I18n.T("若一直连不上：确认两台电脑在同一局域网、防火墙放行 TCP 15100 和 15101、安全码完全一致。", "Still not connecting? Check both PCs are on the same LAN, firewall allows TCP 15100 and 15101, and the security keys match exactly."), 22, 128, 8f, FontStyle.Regular, ModernTheme.TextMuted, 650);
 
-            AddCard(page, 0, 408, 704, 82, "提示", "无界鼠标会在鼠标移出屏幕边缘时切到另一台电脑；剪贴板和文件拖拽也能跨机使用。");
+            AddCard(page, 0, 408, 704, 82, I18n.T("提示", "Tip"), I18n.T("无界鼠标会在鼠标移出屏幕边缘时切到另一台电脑；剪贴板和文件拖拽也能跨机使用。", "Moving the mouse off a screen edge switches to the other PC; clipboard and file drag work across machines too."));
 
-            RoundedCard phoneCard = AddCard(page, 0, 498, 704, 178, "手机连接", "手机打开「无界鼠标·手机端」app 会自动发现本机；点选本机并输入上方相同的安全码即可配对。");
-            phoneDiscoveryLabel = AddText(phoneCard, "● 自动发现：未运行", 22, 64, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
+            RoundedCard phoneCard = AddCard(page, 0, 498, 704, 178, I18n.T("手机连接", "Phone connection"), I18n.T("手机打开「无界鼠标·手机端」app 会自动发现本机；点选本机并输入上方相同的安全码即可配对。", "Open the Boundless Mouse Mobile app on your phone — it discovers this PC automatically. Tap this PC and enter the same security key to pair."));
+            phoneDiscoveryLabel = AddText(phoneCard, I18n.T("● 自动发现：未运行", "● Auto-discovery: not running"), 22, 64, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
             phoneListLabel = AddText(phoneCard, "", 22, 96, 9f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
-            AddText(phoneCard, "看不到本机时：确认手机与本机连同一 WiFi；首次收到探测时如弹防火墙询问请选「允许」。", 22, 148, 8f, FontStyle.Regular, ModernTheme.TextMuted, 540);
+            AddText(phoneCard, I18n.T("看不到本机时：确认手机与本机连同一 WiFi；首次收到探测时如弹防火墙询问请选「允许」。", "PC not listed? Make sure the phone is on the same Wi-Fi, and allow the firewall prompt on first probe."), 22, 148, 8f, FontStyle.Regular, ModernTheme.TextMuted, 540);
 
             FlatButton openRecv = new FlatButton
             {
-                Text = "打开接收目录",
+                Text = I18n.T("打开接收目录", "Open receive folder"),
                 Size = new Size(110, 28),
                 Location = new Point(578, 142),
             };
@@ -947,7 +974,7 @@ namespace MouseWithoutBorders
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, $"打开失败：{ex.Message}", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, I18n.T($"打开失败：{ex.Message}", $"Open failed: {ex.Message}"), I18n.T(I18n.T("无界鼠标", "Boundless Mouse"), "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
             phoneCard.Controls.Add(openRecv);
@@ -960,17 +987,17 @@ namespace MouseWithoutBorders
                     return;
                 }
 
-                phoneDiscoveryLabel.Text = $"● 自动发现：运行中（UDP {Common.tcpPort + 2}）";
+                phoneDiscoveryLabel.Text = I18n.T($"● 自动发现：运行中（UDP {Common.tcpPort + 2}）", $"● Auto-discovery: running (UDP {Common.tcpPort + 2})");
                 phoneDiscoveryLabel.ForeColor = ModernTheme.TextPrimary;
 
                 List<(string MachineName, string Address)> phones = Common.Sk?.GetConnectedMachineSummaries();
                 if (phones == null || phones.Count == 0)
                 {
-                    phoneListLabel.Text = "已连接手机：（暂无）";
+                    phoneListLabel.Text = I18n.T("已连接手机：（暂无）", "Connected phones: (none)");
                 }
                 else
                 {
-                    phoneListLabel.Text = "已连接：" + string.Join("，", phones.Select(p => $"{p.MachineName}（{p.Address}）"));
+                    phoneListLabel.Text = I18n.T("已连接：", "Connected: ") + string.Join(I18n.T("，", ", "), phones.Select(p => I18n.T($"{p.MachineName}（{p.Address}）", $"{p.MachineName} ({p.Address})")));
                 }
             };
             phoneTimer.Start();
@@ -978,11 +1005,11 @@ namespace MouseWithoutBorders
 
         private void BuildLayoutPage(Panel page)
         {
-            AddHeading(page, "屏幕布局", "告诉程序四台电脑在桌面上的相对位置，鼠标才能按方向穿过去。");
+            AddHeading(page, I18n.T("屏幕布局", "Screen Layout"), I18n.T("告诉程序四台电脑在桌面上的相对位置，鼠标才能按方向穿过去。", "Tell the app how the PCs are arranged on the desk so the mouse crosses over in the right direction."));
 
             layoutSegment = new SegmentedControl
             {
-                Items = new[] { "单行排列 1×4", "2×2 排列" },
+                Items = new[] { I18n.T("单行排列 1×4", "Single row 1×4"), I18n.T("2×2 排列", "2×2 grid") },
                 Size = new Size(260, 36),
                 Location = new Point(0, 64),
             };
@@ -1003,7 +1030,7 @@ namespace MouseWithoutBorders
             };
             page.Controls.Add(layoutSegment);
 
-            RoundedCard previewCard = AddCard(page, 0, 104, 704, 144, "布局预览", "高亮的是本机。");
+            RoundedCard previewCard = AddCard(page, 0, 104, 704, 144, I18n.T("布局预览", "Layout preview"), I18n.T("高亮的是本机。", "This PC is highlighted."));
             matrixPreview = new MatrixPreview
             {
                 Location = new Point(16, 52),
@@ -1011,18 +1038,18 @@ namespace MouseWithoutBorders
             };
             previewCard.Controls.Add(matrixPreview);
 
-            RoundedCard slotsCard = AddCard(page, 0, 256, 704, 230, "电脑名称", "按位置填入各台电脑的机器名，留空表示这个位置不用。");
+            RoundedCard slotsCard = AddCard(page, 0, 256, 704, 230, I18n.T("电脑名称", "PC names"), I18n.T("按位置填入各台电脑的机器名，留空表示这个位置不用。", "Fill in each PC's machine name by position; leave a slot blank to skip it."));
             slotBoxes = new TextBox[4];
             for (int i = 0; i < 4; i++)
             {
-                AddText(slotsCard, "位置 " + (i + 1), 22, 62 + i * 36, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+                AddText(slotsCard, I18n.T("位置 ", "Slot ") + (i + 1), 22, 62 + i * 36, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
                 slotBoxes[i] = AddFlatTextBox(slotsCard, 112, 58 + i * 36, 280);
                 slotBoxes[i].TextChanged += (s, e) => RefreshLayoutPreview();
             }
 
             FlatButton apply = new FlatButton
             {
-                Text = "应用布局并重连",
+                Text = I18n.T("应用布局并重连", "Apply layout and reconnect"),
                 Primary = true,
                 Size = new Size(160, 36),
                 Location = new Point(0, 494),
@@ -1032,7 +1059,7 @@ namespace MouseWithoutBorders
 
             FlatButton reseed = new FlatButton
             {
-                Text = "从当前配置重新载入",
+                Text = I18n.T("从当前配置重新载入", "Reload from current settings"),
                 Size = new Size(160, 36),
                 Location = new Point(176, 494),
             };
@@ -1085,22 +1112,22 @@ namespace MouseWithoutBorders
 
         private void BuildOptionsPage(Panel page)
         {
-            AddHeading(page, "选项", "这些开关会立即生效，并写入配置文件。");
+            AddHeading(page, I18n.T("选项", "Options"), I18n.T("这些开关会立即生效，并写入配置文件。", "These toggles take effect immediately and are saved to the settings file."));
 
-            RoundedCard mouseCard = AddCard(page, 0, 72, 660, 420, "鼠标行为", null);
-            AddToggle(mouseCard, 74, "Easy Mouse", "鼠标移到屏幕边缘就自动切到另一台电脑", () => Setting.Values.EasyMouse == (int)EasyMouseOption.Enable, v =>
+            RoundedCard mouseCard = AddCard(page, 0, 72, 660, 420, I18n.T("鼠标行为", "Mouse"), null);
+            AddToggle(mouseCard, 74, "Easy Mouse", I18n.T("鼠标移到屏幕边缘就自动切到另一台电脑", "Switch to the other PC when the mouse reaches a screen edge"), () => Setting.Values.EasyMouse == (int)EasyMouseOption.Enable, v =>
             {
                 Setting.Values.EasyMouse = v ? (int)EasyMouseOption.Enable : (int)EasyMouseOption.Disable;
             });
-            AddToggle(mouseCard, 130, "环绕鼠标", "在一排屏幕的最外侧继续移动时，从另一头绕回来", () => Setting.Values.MatrixCircle, v => Setting.Values.MatrixCircle = v);
-            AddToggle(mouseCard, 186, "在屏幕边缘隐藏鼠标", "切换过程中隐藏指针，减少视觉跳动", () => Setting.Values.HideMouse, v => Setting.Values.HideMouse = v);
-            AddToggle(mouseCard, 242, "屏幕角落阻挡", "鼠标撞到角落时停住，避免误切机器", () => Setting.Values.BlockMouseAtCorners, v => Setting.Values.BlockMouseAtCorners = v);
-            AddToggle(mouseCard, 298, "相对移动鼠标", "兼容部分游戏和远控软件，通常不需要开", () => Setting.Values.MoveMouseRelatively, v => Setting.Values.MoveMouseRelatively = v);
-            AddToggle(mouseCard, 354, "在对方屏幕绘制指针", "控制另一台电脑时显示一个模拟指针", () => Setting.Values.DrawMouse, v => Setting.Values.DrawMouse = v);
+            AddToggle(mouseCard, 130, I18n.T("环绕鼠标", "Wraparound"), I18n.T("在一排屏幕的最外侧继续移动时，从另一头绕回来", "Moving past the outer edge of a row wraps around to the other side"), () => Setting.Values.MatrixCircle, v => Setting.Values.MatrixCircle = v);
+            AddToggle(mouseCard, 186, I18n.T("在屏幕边缘隐藏鼠标", "Hide mouse at screen edges"), I18n.T("切换过程中隐藏指针，减少视觉跳动", "Hide the pointer during switches to reduce visual jumps"), () => Setting.Values.HideMouse, v => Setting.Values.HideMouse = v);
+            AddToggle(mouseCard, 242, I18n.T("屏幕角落阻挡", "Corner blocking"), I18n.T("鼠标撞到角落时停住，避免误切机器", "Stop the mouse at screen corners to avoid accidental switches"), () => Setting.Values.BlockMouseAtCorners, v => Setting.Values.BlockMouseAtCorners = v);
+            AddToggle(mouseCard, 298, I18n.T("相对移动鼠标", "Relative mouse motion"), I18n.T("兼容部分游戏和远控软件，通常不需要开", "For some games and remote-control apps; usually leave off"), () => Setting.Values.MoveMouseRelatively, v => Setting.Values.MoveMouseRelatively = v);
+            AddToggle(mouseCard, 354, I18n.T("在对方屏幕绘制指针", "Draw pointer on remote screen"), I18n.T("控制另一台电脑时显示一个模拟指针", "Show a simulated pointer while controlling the other PC"), () => Setting.Values.DrawMouse, v => Setting.Values.DrawMouse = v);
 
-            RoundedCard shareCard = AddCard(page, 0, 500, 660, 250, "共享", null);
-            ToggleSwitch fileToggle = AddToggle(shareCard, 130, "传输文件", "把文件拖到另一台电脑的屏幕上即可复制过去", () => Setting.Values.TransferFile, v => Setting.Values.TransferFile = v);
-            AddToggle(shareCard, 74, "共享剪贴板", "文本、图片可以在两台电脑之间复制粘贴", () => Setting.Values.ShareClipboard, v =>
+            RoundedCard shareCard = AddCard(page, 0, 500, 660, 250, I18n.T("共享", "Sharing"), null);
+            ToggleSwitch fileToggle = AddToggle(shareCard, 130, I18n.T("传输文件", "File transfer"), I18n.T("把文件拖到另一台电脑的屏幕上即可复制过去", "Drag files onto the other PC's screen to copy them over"), () => Setting.Values.TransferFile, v => Setting.Values.TransferFile = v);
+            AddToggle(shareCard, 74, I18n.T("共享剪贴板", "Shared clipboard"), I18n.T("文本、图片可以在两台电脑之间复制粘贴", "Copy and paste text and images between PCs"), () => Setting.Values.ShareClipboard, v =>
             {
                 Setting.Values.ShareClipboard = v;
 
@@ -1116,7 +1143,7 @@ namespace MouseWithoutBorders
                     Setting.Values.TransferFile = false;
                 }
             });
-            AddToggle(shareCard, 186, "阻止其他电脑进入屏保", "在控制期间保持对端屏幕常亮", () => Setting.Values.BlockScreenSaver, v => Setting.Values.BlockScreenSaver = v);
+            AddToggle(shareCard, 186, I18n.T("阻止其他电脑进入屏保", "Block screensavers"), I18n.T("在控制期间保持对端屏幕常亮", "Keep the controlled screen awake while in use"), () => Setting.Values.BlockScreenSaver, v => Setting.Values.BlockScreenSaver = v);
 
             if (!Setting.Values.ShareClipboard)
             {
@@ -1130,15 +1157,15 @@ namespace MouseWithoutBorders
                 Setting.Values.TransferFile = false;
             }
 
-            RoundedCard netCard = AddCard(page, 0, 758, 660, 250, "网络与诊断", null);
-            AddToggle(netCard, 74, "仅限同一子网", "只连接同网段的电脑，更安全", () => Setting.Values.SameSubNetOnly, v => Setting.Values.SameSubNetOnly = v);
-            AddToggle(netCard, 130, "校验对方 IP 地址", "拒绝与机器名不匹配的连接", () => Setting.Values.ReverseLookup, v => Setting.Values.ReverseLookup = v);
-            AddToggle(netCard, 186, "显示剪贴板/网络状态提示", "在托盘弹出简短的状态通知", () => Setting.Values.ShowClipNetStatus, v => Setting.Values.ShowClipNetStatus = v);
+            RoundedCard netCard = AddCard(page, 0, 758, 660, 250, I18n.T("网络与诊断", "Network & diagnostics"), null);
+            AddToggle(netCard, 74, I18n.T("仅限同一子网", "Same subnet only"), I18n.T("只连接同网段的电脑，更安全", "Only connect to PCs on the same subnet — safer"), () => Setting.Values.SameSubNetOnly, v => Setting.Values.SameSubNetOnly = v);
+            AddToggle(netCard, 130, I18n.T("校验对方 IP 地址", "Validate peer IP address"), I18n.T("拒绝与机器名不匹配的连接", "Reject connections whose IP doesn't match the machine name"), () => Setting.Values.ReverseLookup, v => Setting.Values.ReverseLookup = v);
+            AddToggle(netCard, 186, I18n.T("显示剪贴板/网络状态提示", "Show clipboard/network status"), I18n.T("在托盘弹出简短的状态通知", "Brief tray notifications for status changes"), () => Setting.Values.ShowClipNetStatus, v => Setting.Values.ShowClipNetStatus = v);
 
-            RoundedCard miscCard = AddCard(page, 0, 1016, 660, 250, "兼容与其他", null);
-            AddToggle(miscCard, 74, "使用键位映射", "保留旧版自定义按键映射（一般用不到）", () => false, null, false);
-            AddToggle(miscCard, 130, "隐藏登录界面 Logo", "PowerToys 版未实现，此处不可用", () => false, null, false);
-            AddToggle(miscCard, 186, "禁用 Ctrl+Alt+Del 拦截", "PowerToys 版未实现，此处不可用", () => false, null, false);
+            RoundedCard miscCard = AddCard(page, 0, 1016, 660, 250, I18n.T("兼容与其他", "Compatibility & misc"), null);
+            AddToggle(miscCard, 74, I18n.T("使用键位映射", "Use key mapping"), I18n.T("保留旧版自定义按键映射（一般用不到）", "Keep the legacy custom key mapping (rarely needed)"), () => false, null, false);
+            AddToggle(miscCard, 130, I18n.T("隐藏登录界面 Logo", "Hide logon screen logo"), I18n.T("PowerToys 版未实现，此处不可用", "Not implemented in this build — disabled here"), () => false, null, false);
+            AddToggle(miscCard, 186, I18n.T("禁用 Ctrl+Alt+Del 拦截", "Disable Ctrl+Alt+Del interception"), I18n.T("PowerToys 版未实现，此处不可用", "Not implemented in this build — disabled here"), () => false, null, false);
         }
 
         private ToggleSwitch AddToggle(RoundedCard card, int y, string title, string description, Func<bool> getter, Action<bool> setter, bool enabled = true)
@@ -1174,21 +1201,21 @@ namespace MouseWithoutBorders
 
         private void BuildAboutPage(Panel page)
         {
-            AddHeading(page, "关于", "自编译的无界鼠标，不依赖 PowerToys 主程序。");
+            AddHeading(page, I18n.T("关于", "About"), I18n.T("自编译的无界鼠标，不依赖 PowerToys 主程序。", "A self-built Boundless Mouse that runs without the PowerToys suite."));
 
-            RoundedCard about = AddCard(page, 0, 82, 704, 196, "版本信息", null);
-            AddText(about, "版本", 24, 72, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            RoundedCard about = AddCard(page, 0, 82, 704, 196, I18n.T("版本信息", "Version info"), null);
+            AddText(about, I18n.T("版本", "Version"), 24, 72, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             AddText(about, Application.ProductVersion, 120, 70, 9.5f, FontStyle.Bold, ModernTheme.TextPrimary);
-            AddText(about, "运行时", 24, 108, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
-            AddText(about, ".NET 10 自包含（x64）", 120, 106, 9.5f, FontStyle.Bold, ModernTheme.TextPrimary);
-            AddText(about, "通信端口", 24, 144, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            AddText(about, I18n.T("运行时", "Runtime"), 24, 108, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            AddText(about, I18n.T(".NET 10 自包含（x64）", ".NET 10 self-contained (x64)"), 120, 106, 9.5f, FontStyle.Bold, ModernTheme.TextPrimary);
+            AddText(about, I18n.T("通信端口", "Ports"), 24, 144, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             AddText(about, "TCP 15100 / 15101", 120, 142, 9.5f, FontStyle.Bold, ModernTheme.TextPrimary);
-            AddText(about, "配置文件", 24, 180, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            AddText(about, I18n.T("配置文件", "Settings file"), 24, 180, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             AddText(about, "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MouseWithoutBorders", 120, 180, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 560);
 
             FlatButton openLogs = new FlatButton
             {
-                Text = "打开日志目录",
+                Text = I18n.T("打开日志目录", "Open log folder"),
                 Size = new Size(130, 36),
                 Location = new Point(0, 324),
             };
@@ -1202,7 +1229,7 @@ namespace MouseWithoutBorders
 
             FlatButton legacy = new FlatButton
             {
-                Text = "高级设置（旧界面）",
+                Text = I18n.T("高级设置（旧界面）", "Advanced (classic UI)"),
                 Size = new Size(160, 36),
                 Location = new Point(146, 324),
             };
@@ -1211,7 +1238,7 @@ namespace MouseWithoutBorders
 
             FlatButton quit = new FlatButton
             {
-                Text = "退出无界鼠标",
+                Text = I18n.T("退出无界鼠标", "Exit Boundless Mouse"),
                 Size = new Size(140, 36),
                 Location = new Point(322, 324),
             };
@@ -1224,7 +1251,7 @@ namespace MouseWithoutBorders
             };
             page.Controls.Add(quit);
 
-            AddCard(page, 0, 382, 704, 78, "来源", "本程序由 PowerToys 开源仓库的 MouseWithoutBorders 模块编译，仅重做了设置界面，配对与传输逻辑保持原样。");
+            AddCard(page, 0, 382, 704, 78, I18n.T("来源", "Credits"), I18n.T("本程序由 PowerToys 开源仓库的 MouseWithoutBorders 模块编译，仅重做了设置界面，配对与传输逻辑保持原样。", "Built from the MouseWithoutBorders module of the open-source PowerToys repo. Only the settings UI was rebuilt — pairing and transfer logic are unchanged."));
         }
 
         private void ApplyKey(bool showMessage)
@@ -1237,7 +1264,7 @@ namespace MouseWithoutBorders
 
             if (!Encryption.IsKeyValid(newKey, out string error))
             {
-                MessageBox.Show(this, error, "安全码无效", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, error, I18n.T("安全码无效", "Invalid security key"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 keyBox.Text = Setting.Values.PairingKeyDisplayText;
                 return;
             }
@@ -1252,14 +1279,14 @@ namespace MouseWithoutBorders
                 Common.ReopenSockets(true);
                 if (showMessage)
                 {
-                    Common.ShowToolTip("安全码已更新，请同步到其他电脑。", 3000);
+                    Common.ShowToolTip(I18n.T("安全码已更新，请同步到其他电脑。", "Security key updated — sync it to the other PCs."), 3000);
                 }
             }
         }
 
         private void GenerateNewKey()
         {
-            DialogResult result = MessageBox.Show(this, "确定生成新的安全码吗？\r\n生成后，其他电脑必须填入同一个新安全码才能重新连上。", "无界鼠标", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            DialogResult result = MessageBox.Show(this, I18n.T("确定生成新的安全码吗？\r\n生成后，其他电脑必须填入同一个新安全码才能重新连上。", "Generate a new security key?\r\nAfter that, the other PCs must enter the same new key to reconnect."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (result != DialogResult.Yes)
             {
                 return;
@@ -1273,9 +1300,9 @@ namespace MouseWithoutBorders
             Setting.Values.SaveSettings();
             keyBox.Text = key;
             keyBox.UseSystemPasswordChar = false;
-            keyRevealButton.Text = "隐藏";
+            keyRevealButton.Text = I18n.T("隐藏", "Hide");
             Common.ReopenSockets(true);
-            Common.ShowToolTip("新安全码已生成，请把它填到其他电脑上。", 5000);
+            Common.ShowToolTip(I18n.T("新安全码已生成，请把它填到其他电脑上。", "New security key generated — enter it on the other PCs."), 5000);
         }
 
         private void ConnectTarget()
@@ -1283,14 +1310,14 @@ namespace MouseWithoutBorders
             string target = (targetBox.Text ?? string.Empty).Trim();
             if (target.Length == 0)
             {
-                MessageBox.Show(this, "请先填写对方的机器名。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, I18n.T("请先填写对方的机器名。", "Enter the other PC's machine name first."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             string local = Common.MachineName?.Trim() ?? string.Empty;
             if (target.Equals(local, StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show(this, "这和本机是同一个机器名，请填写另一台电脑的机器名。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, I18n.T("这和本机是同一个机器名，请填写另一台电脑的机器名。", "That's this PC's own name — enter the other PC's machine name."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -1309,7 +1336,7 @@ namespace MouseWithoutBorders
                 int localSlot = FirstFreeSlot(matrix);
                 if (localSlot < 0)
                 {
-                    MessageBox.Show(this, "布局已满，且没有本机（" + local + "）。请先到「屏幕布局」页调整。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, I18n.T($"布局已满，且没有本机（{local}）。请先到「屏幕布局」页调整。", $"Layout is full and this PC ({local}) isn't in it. Adjust it on the Screen Layout page."), I18n.T(I18n.T("无界鼠标", "Boundless Mouse"), "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
@@ -1326,7 +1353,7 @@ namespace MouseWithoutBorders
                 targetBox.Clear();
                 LoadLayoutFromSettings();
                 RefreshStatus();
-                Common.ShowToolTip(target + " 已在布局中，正在尝试重连。", 4000);
+                Common.ShowToolTip(I18n.T($"{target} 已在布局中，正在尝试重连。", $"{target} is already in the layout; reconnecting."), 4000);
                 return;
             }
 
@@ -1350,8 +1377,8 @@ namespace MouseWithoutBorders
 
                 DialogResult result = MessageBox.Show(
                     this,
-                    "布局已满（4 台）。要把 " + matrix[replaceSlot] + " 替换成 " + target + " 吗？",
-                    "无界鼠标",
+                    I18n.T($"布局已满（4 台）。要把 {matrix[replaceSlot]} 替换成 {target} 吗？", $"Layout is full (4 PCs). Replace {matrix[replaceSlot]} with {target}?"),
+                    I18n.T("无界鼠标", "Boundless Mouse"),
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2);
@@ -1374,7 +1401,7 @@ namespace MouseWithoutBorders
             targetBox.Clear();
             LoadLayoutFromSettings();
             RefreshStatus();
-            Common.ShowToolTip("已提交连接请求，正在尝试连接 " + target + "。", 4000);
+            Common.ShowToolTip(I18n.T($"已提交连接请求，正在尝试连接 {target}。", $"Connection request sent — connecting to {target}."), 4000);
         }
 
         private void ApplyLayout()
@@ -1402,7 +1429,7 @@ namespace MouseWithoutBorders
                 int localSlot = FirstFreeSlot(matrix);
                 if (localSlot < 0)
                 {
-                    MessageBox.Show(this, "布局里没有本机（" + local + "），四个位置也都填满了。请留一个位置给本机。", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, I18n.T($"布局里没有本机（{local}），四个位置也都填满了。请留一个位置给本机。", $"This PC ({local}) isn't in the layout and all four slots are full. Leave a slot for this PC."), I18n.T(I18n.T("无界鼠标", "Boundless Mouse"), "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
@@ -1490,13 +1517,13 @@ namespace MouseWithoutBorders
 
             if (connected > 0)
             {
-                statusPill.Text = "● 已连接 " + connected + " 台";
+                statusPill.Text = I18n.T($"● 已连接 {connected} 台", $"● Connected ({connected})");
                 statusPill.ForeColor = ModernTheme.Success;
-                statusSubtitle.Text = firstName.Length > 0 ? "已连接 " + firstName : "Mouse Without Borders";
+                statusSubtitle.Text = firstName.Length > 0 ? I18n.T("已连接 ", "Connected: ") + firstName : "Mouse Without Borders";
             }
             else
             {
-                statusPill.Text = "● 未连接";
+                statusPill.Text = I18n.T(I18n.T("● 未连接", "● Not connected"), "● Not connected");
                 statusPill.ForeColor = ModernTheme.TextMuted;
                 statusSubtitle.Text = "Mouse Without Borders";
             }
@@ -1505,12 +1532,13 @@ namespace MouseWithoutBorders
             {
                 if (connected > 0)
                 {
-                    connectionState.Text = "● 已连接 " + connected + " 台" + (firstName.Length > 0 ? "：" + firstName : string.Empty);
+                    connectionState.Text = I18n.T($"● 已连接 {connected} 台", $"● Connected ({connected})")
+                        + (firstName.Length > 0 ? I18n.T("：", ": ") + firstName : string.Empty);
                     connectionState.ForeColor = ModernTheme.Success;
                 }
                 else
                 {
-                    connectionState.Text = "● 等待连接（请确认另一台电脑也在运行并填了同一安全码）";
+                    connectionState.Text = I18n.T("● 等待连接（请确认另一台电脑也在运行并填了同一安全码）", "● Waiting — make sure the other PC is running with the same security key");
                     connectionState.ForeColor = ModernTheme.TextMuted;
                 }
             }
