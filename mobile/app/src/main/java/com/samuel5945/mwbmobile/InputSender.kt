@@ -105,6 +105,14 @@ class InputSender(private val host: MwbInputHost) {
         host.sendKey(vk, ext or MwbProtocol.LLKHF_UP)
     }
 
+    /** Ctrl 组合键：剪切 Ctrl+X / 复制 Ctrl+C / 粘贴 Ctrl+V / 全选 Ctrl+A。 */
+    fun ctrlPlus(vk: Int) {
+        host.sendKey(MwbProtocol.VK_CONTROL, 0)
+        host.sendKey(vk, 0)
+        host.sendKey(vk, MwbProtocol.LLKHF_UP)
+        host.sendKey(MwbProtocol.VK_CONTROL, MwbProtocol.LLKHF_UP)
+    }
+
     companion object {
         private const val MOVE_FLUSH_INTERVAL_MS = 8L
     }

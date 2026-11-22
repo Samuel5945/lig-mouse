@@ -490,6 +490,7 @@ namespace MouseWithoutBorders.Class
                 skMessageServer = new TcpServer(TcpPort + 1, new ParameterizedThreadStart(TCPServerThread));
                 skClipboardServer = new TcpServer(TcpPort, new ParameterizedThreadStart(AcceptConnectionAndSendClipboardData));
                 PhoneDiscoveryServer.Start(TcpPort + 2); // 手机端自动发现应答（UDP 广播探测）
+                PhoneFileServer.Start(TcpPort + 3); // 手机端附件直传（图片/视频/文件 → 下载\无界鼠标手机端）
             }
             catch (SocketException e)
             {

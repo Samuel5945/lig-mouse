@@ -116,6 +116,9 @@ class MwbMatrix(
 
     fun switchTo(machineId: Int) = setCurrent(machineId)
 
+    /** 当前控制目标的可达地址（附件直传用），null = 无连接。 */
+    fun currentTargetEndpoint(): Pair<String, Int>? = target()?.let { it.host to it.port }
+
     // ---- MwbInputHost：路由到当前控制目标 ----
 
     override fun sendMouseMove(dx: Int, dy: Int) {

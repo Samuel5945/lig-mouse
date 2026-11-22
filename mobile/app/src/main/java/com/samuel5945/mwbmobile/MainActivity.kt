@@ -1,13 +1,17 @@
 package com.samuel5945.mwbmobile
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -38,12 +42,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.darkColorScheme
+import java.io.IOException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -214,6 +223,7 @@ fun AppRoot() {
             machineChips = m.connectedChips(),
             chipsVersion = targetVersion + pcStates.size,
             detail = failedDetail,
+            matrix = m,
             sender = sender,
             onDisconnect = ::disconnectAll,
             onSwitchMachine = { id -> m.switchTo(id) },
@@ -579,6 +589,7 @@ fun TouchpadScreen(
     machineChips: List<MwbMatrix.MachineChip>,
     chipsVersion: Int,
     detail: String?,
+    matrix: MwbMatrix?,
     sender: InputSender,
     onDisconnect: () -> Unit,
     onSwitchMachine: (Int) -> Unit,
@@ -609,6 +620,66 @@ fun TouchpadScreen(
             decorView?.findFocus()?.let { imm?.restartInput(it) }
         }
         keyboard?.show()
+    }
+
+    // 附件发送（图片/视频/任意文件 → 当前控制目标电脑）
+    var attachProgress by remember { mutableStateOf<Pair<String, Float>?>(null) }
+    var attachMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(attachMessage) {
+        if (attachMessage != null) {
+            kotlinx.coroutines.delay(6000)
+            attachMessage = null
+        }
+    }
+
+    fun sendAttachment(uri: Uri) {
+        val endpoint = matrix?.currentTargetEndpoint()
+        if (endpoint == null) {
+            attachMessage = "✗ 未连接电脑，无法发送附件"
+            return
+        }
+        // 文件端口 = 主控端口 + 2（PC 端 PhoneFileServer 监听 TcpPort+3）。
+        // 直接发主控端口会灌坏握手通道且手机侧 TCP 写入仍「成功」，造成假完成。
+        val filePort = endpoint.second + 2
+        val resolver = context.contentResolver
+        val meta = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                Pair(
+                    if (nameIdx >= 0) c.getString(nameIdx)?.takeIf { it.isNotEmpty() } ?: "附件" else "附件",
+                    if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx) else -1L,
+                )
+            } else {
+                "附件" to -1L
+            }
+        } ?: ("附件" to -1L)
+        val name = meta.first
+        val sizeHint = meta.second
+
+        attachProgress = name to 0f
+        MwbFileSender.send(
+            endpoint.first,
+            filePort,
+            name,
+            {
+                val size = if (sizeHint > 0) sizeHint else
+                    resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                if (size <= 0) throw IOException("无法获取文件大小")
+                size to (resolver.openInputStream(uri) ?: throw IOException("无法读取附件"))
+            },
+            { sent, total -> attachProgress = name to (sent.toFloat() / total) },
+            { ok, msg ->
+                attachProgress = null
+                attachMessage = (if (ok) "✓" else "✗") + " $name：$msg" +
+                    (if (ok) "（已存电脑 下载\\无界鼠标手机端\\）" else "")
+            },
+        )
+    }
+
+    val pickAttachment = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sendAttachment(uri)
     }
 
     fun sendNow() {
@@ -729,25 +800,28 @@ fun TouchpadScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val keys = listOf(
-                "Esc" to Triple(MwbProtocol.VK_ESCAPE, false, 0),
-                "Del" to Triple(MwbProtocol.VK_DELETE, true, 0),
-                "⏎" to Triple(MwbProtocol.VK_RETURN, false, 0),
-                "⌫" to Triple(MwbProtocol.VK_BACK, false, 0),
-                "Home" to Triple(MwbProtocol.VK_HOME, true, 0),
-                "End" to Triple(MwbProtocol.VK_END, true, 0),
-                "Tab" to Triple(MwbProtocol.VK_TAB, false, 0),
-                "←" to Triple(MwbProtocol.VK_LEFT, true, 0),
-                "↑" to Triple(MwbProtocol.VK_UP, true, 0),
-                "↓" to Triple(MwbProtocol.VK_DOWN, true, 0),
-                "→" to Triple(MwbProtocol.VK_RIGHT, true, 0),
+                "剪切" to { sender.ctrlPlus(MwbProtocol.VK_X) },
+                "复制" to { sender.ctrlPlus(MwbProtocol.VK_C) },
+                "粘贴" to { sender.ctrlPlus(MwbProtocol.VK_V) },
+                "全选" to { sender.ctrlPlus(MwbProtocol.VK_A) },
+                "Esc" to { sender.tapKey(MwbProtocol.VK_ESCAPE, false) },
+                "Del" to { sender.tapKey(MwbProtocol.VK_DELETE, true) },
+                "⏎" to { sender.tapKey(MwbProtocol.VK_RETURN, false) },
+                "⌫" to { sender.tapKey(MwbProtocol.VK_BACK, false) },
+                "Home" to { sender.tapKey(MwbProtocol.VK_HOME, true) },
+                "End" to { sender.tapKey(MwbProtocol.VK_END, true) },
+                "Tab" to { sender.tapKey(MwbProtocol.VK_TAB, false) },
+                "←" to { sender.tapKey(MwbProtocol.VK_LEFT, true) },
+                "↑" to { sender.tapKey(MwbProtocol.VK_UP, true) },
+                "↓" to { sender.tapKey(MwbProtocol.VK_DOWN, true) },
+                "→" to { sender.tapKey(MwbProtocol.VK_RIGHT, true) },
             )
             items(keys.size) { i ->
-                val (label, spec) = keys[i]
-                val (vk, ext, _) = spec
+                val (label, action) = keys[i]
                 OutlinedButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        sender.tapKey(vk, ext)
+                        action()
                     },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 ) {
@@ -756,40 +830,97 @@ fun TouchpadScreen(
             }
         }
 
-        // 输入条
-        Row(
+        // 附件传输进度/结果
+        attachProgress?.let { (name, frac) ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    "发送 $name · ${(frac * 100).roundToInt()}%",
+                    fontSize = 12.sp,
+                    color = Color(0xFF8A93A8),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { frac },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp),
+                )
+            }
+        }
+        attachMessage?.let { msg ->
+            Text(
+                msg,
+                fontSize = 12.sp,
+                color = if (msg.startsWith("✓")) Color(0xFF9CCC9E) else Color(0xFFEF9A9A),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
+
+        // 一体化输入条：📎 附件 + 输入框 + ➤ 圆形发送钮
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = Color(0xFF121726),
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { focusRequester.requestFocus(); resummonIme() }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom,
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .clickable { focusRequester.requestFocus(); resummonIme() },
         ) {
-            OutlinedTextField(
-                value = inputValue,
-                onValueChange = { inputValue = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { fieldFocused = it.isFocused }
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            // 落点即自愈：无论字段是否已有焦点，触摸瞬间先尝试恢复 IME
-                            awaitFirstDown(requireUnconsumed = false)
-                            resummonIme()
-                        }
-                    },
-                placeholder = { Text("在此打字，发送到电脑…") },
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { sendNow() }),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = { sendNow() },
-                enabled = inputValue.text.isNotEmpty(),
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             ) {
-                Text("发送")
+                IconButton(onClick = { pickAttachment.launch("*/*") }) {
+                    Text("📎", fontSize = 20.sp)
+                }
+                TextField(
+                    value = inputValue,
+                    onValueChange = { inputValue = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { fieldFocused = it.isFocused }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                // 落点即自愈：无论字段是否已有焦点，触摸瞬间先尝试恢复 IME
+                                awaitFirstDown(requireUnconsumed = false)
+                                resummonIme()
+                            }
+                        },
+                    placeholder = { Text("在此打字，发送到电脑…", color = Color(0xFF6F7A92), maxLines = 1) },
+                    shape = RoundedCornerShape(22.dp),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { sendNow() }),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                        focusedTextColor = Color(0xFFDCE3F2),
+                        unfocusedTextColor = Color(0xFFDCE3F2),
+                    ),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(
+                            if (inputValue.text.isNotEmpty()) MaterialTheme.colorScheme.primary else Color(0xFF2A3350),
+                            CircleShape,
+                        )
+                        .clickable(enabled = inputValue.text.isNotEmpty()) { sendNow() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "➤",
+                        fontSize = 20.sp,
+                        color = if (inputValue.text.isNotEmpty()) Color(0xFF171E30) else Color(0xFF78819A),
+                    )
+                }
             }
         }
     }
@@ -853,6 +984,9 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.filter { it.pressed }
+                                if (pressed.size > maxPointers) {
+                                    maxPointers = pressed.size
+                                }
 
                                 if (pressed.isEmpty()) {
                                     st.ended = true
@@ -872,9 +1006,10 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                         st.multiTouch = true
                                         handler.removeCallbacks(longPressCheck)
                                         if (st.dragging) {
-                                            // 拖拽中落下第二根手指：保持语义简单，先抬起左键
+                                            // 按压点按（真实触控板标准手势）：长按中落下第二指 = 右键
                                             sender.leftUp()
                                             st.dragging = false
+                                            sender.rightClick()
                                         }
                                     }
                                     val cx = pressed.map { it.position.x }.average().toFloat()

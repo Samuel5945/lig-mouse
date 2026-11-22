@@ -931,7 +931,26 @@ namespace MouseWithoutBorders
             RoundedCard phoneCard = AddCard(page, 0, 498, 704, 178, "手机连接", "手机打开「无界鼠标·手机端」app 会自动发现本机；点选本机并输入上方相同的安全码即可配对。");
             phoneDiscoveryLabel = AddText(phoneCard, "● 自动发现：未运行", 22, 64, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
             phoneListLabel = AddText(phoneCard, "", 22, 96, 9f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
-            AddText(phoneCard, "看不到本机时：确认手机与本机连同一 WiFi；首次收到探测时如弹防火墙询问请选「允许」。", 22, 148, 8f, FontStyle.Regular, ModernTheme.TextMuted, 640);
+            AddText(phoneCard, "看不到本机时：确认手机与本机连同一 WiFi；首次收到探测时如弹防火墙询问请选「允许」。", 22, 148, 8f, FontStyle.Regular, ModernTheme.TextMuted, 540);
+
+            FlatButton openRecv = new FlatButton
+            {
+                Text = "打开接收目录",
+                Size = new Size(110, 28),
+                Location = new Point(578, 142),
+            };
+            openRecv.Click += (s, e) =>
+            {
+                try
+                {
+                    _ = System.Diagnostics.Process.Start("explorer.exe", PhoneFileServer.ReceiveDirectory());
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, $"打开失败：{ex.Message}", "无界鼠标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+            phoneCard.Controls.Add(openRecv);
 
             System.Windows.Forms.Timer phoneTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             phoneTimer.Tick += (s, e) =>

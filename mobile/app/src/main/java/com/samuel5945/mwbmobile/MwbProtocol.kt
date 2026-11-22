@@ -59,6 +59,7 @@ object MwbProtocol {
     const val VK_TAB = 0x09
     const val VK_RETURN = 0x0D
     const val VK_ESCAPE = 0x1B
+    const val VK_CONTROL = 0x11
     const val VK_HOME = 0x24
     const val VK_END = 0x23
     const val VK_LEFT = 0x25
@@ -66,6 +67,10 @@ object MwbProtocol {
     const val VK_RIGHT = 0x27
     const val VK_DOWN = 0x28
     const val VK_DELETE = 0x2E
+    const val VK_A = 0x41
+    const val VK_C = 0x43
+    const val VK_V = 0x56
+    const val VK_X = 0x58
 
     private const val TYPE_CLIPBOARD_PUSH = 79
     private const val TYPE_CLIPBOARD = 69
