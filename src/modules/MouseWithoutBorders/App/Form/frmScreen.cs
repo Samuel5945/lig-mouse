@@ -873,32 +873,9 @@ namespace MouseWithoutBorders
 
         internal void UpdateNotifyIcon()
         {
-            string[] x = MachineStuff.MachineMatrix;
-            string iconText;
-            if (x != null && (x[0].Length > 0 || x[1].Length > 0 || x[2].Length > 0 || x[3].Length > 0))
-            {
-                iconText = Setting.Values.MatrixOneRow
-                    ? string.Format(
-                        CultureInfo.CurrentCulture,
-                        "[{0}][{1}][{2}][{3}]",
-                        x[0].Trim(),
-                        x[1].Trim(),
-                        x[2].Trim(),
-                        x[3].Trim())
-                    : string.Format(
-                        CultureInfo.CurrentCulture,
-                        "[{0}][{1}]\r\n[{2}][{3}]",
-                        x[0].Trim(),
-                        x[1].Trim(),
-                        x[2].Trim(),
-                        x[3].Trim());
-
-                SetTrayIconText(iconText);
-            }
-            else
-            {
-                SetTrayIconText(Application.ProductName);
-            }
+            // 独立版托盘文字固定为产品名：机器矩阵的 [机器名][…] 格式在托盘悬停
+            // 提示里太长显示不全（截断成 [DESKT…[][]），矩阵详情在设置界面里看。
+            SetTrayIconText("无界鼠标");
         }
 
         internal void ShowToolTip(string txt, int timeOutInMilliseconds, ToolTipIcon icon = ToolTipIcon.Info, bool forceEvenIfHidingOldUI = false)

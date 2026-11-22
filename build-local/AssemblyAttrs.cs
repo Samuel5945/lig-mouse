@@ -3,7 +3,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("PowerToys.MouseWithoutBorders")]
+[assembly: AssemblyTitle("无界鼠标")]
 [assembly: AssemblyProduct("PowerToys")]
 [assembly: AssemblyCompany("Microsoft Corporation")]
 [assembly: AssemblyCopyright("Copyright (C) Microsoft Corporation. All rights reserved.")]

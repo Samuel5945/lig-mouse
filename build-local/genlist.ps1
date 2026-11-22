@@ -1,5 +1,5 @@
-# 生成主程序补丁式编译清单 compile.rsp（引用 + 源码，按 App csproj 的排除规则）
-# 用法: powershell -NoProfile -ExecutionPolicy Bypass -File genlist.ps1
+# Build compile.rsp (references + sources) for the patch-build of the main app DLL.
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File genlist.ps1
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $app = Join-Path $repo 'src\modules\MouseWithoutBorders\App'
@@ -8,6 +8,7 @@ $outDir = Join-Path $repo 'dist\build'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $outRsp = Join-Path $outDir 'compile.rsp'
 
+# exclusions mirror the App csproj Compile Remove items
 $exclDirPrefixes = @('Resources\', 'Service\', 'Helper\')
 $exclFiles = @(
   'Control\Machine2.Designer.cs',
@@ -28,7 +29,7 @@ $sources = Get-ChildItem -Path $app -Recurse -Filter *.cs | ForEach-Object {
   if (-not $skip) { $_.FullName }
 }
 
-# 引用 = 已安装应用目录里所有托管 DLL（排除主程序自身与 Helper/Service）
+# references = all managed DLLs from the installed app dir (skip self + Helper/Service)
 $skipDll = @(
   'PowerToys.MouseWithoutBorders.dll',
   'PowerToys.MouseWithoutBordersHelper.dll',

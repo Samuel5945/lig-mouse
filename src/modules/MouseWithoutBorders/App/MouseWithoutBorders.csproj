@@ -8,7 +8,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <AssemblyName>PowerToys.MouseWithoutBorders</AssemblyName>    
+    <AssemblyName>PowerToys.MouseWithoutBorders</AssemblyName>
+    <AssemblyTitle>无界鼠标</AssemblyTitle>
     <DisableWinExeOutputInference>true</DisableWinExeOutputInference>    
     <ImportWindowsDesktopTargets>true</ImportWindowsDesktopTargets>
     <OutputPath>$(RepoRoot)$(Platform)\$(Configuration)</OutputPath>
