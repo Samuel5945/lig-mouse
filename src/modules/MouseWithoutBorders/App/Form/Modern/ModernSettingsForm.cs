@@ -21,6 +21,8 @@ namespace MouseWithoutBorders
         private const int WM_DPICHANGED = 0x02E0;
         private const int WM_ENTERSIZEMOVE = 0x0231;
         private const int WM_EXITSIZEMOVE = 0x0232;
+        private const int WM_SYSCOMMAND = 0x0112;
+        private const int SC_MINIMIZE = 0xF020;
         private const int HTLEFT = 10;
         private const int HTRIGHT = 11;
         private const int HTTOP = 12;
@@ -78,8 +80,10 @@ namespace MouseWithoutBorders
             if (instance == null || instance.IsDisposed)
             {
                 instance = new ModernSettingsForm();
-                instance.Show();
             }
+
+            // 隐藏中的实例也要重新显示（最小化按钮现在是 Hide）。
+            instance.Show();
 
             if (instance.WindowState == FormWindowState.Minimized)
             {
@@ -203,6 +207,13 @@ namespace MouseWithoutBorders
             if (m.Msg == WM_DPICHANGED)
             {
                 HandleDpiChanged(m);
+                return;
+            }
+
+            if (m.Msg == WM_SYSCOMMAND && (m.WParam.ToInt64() & 0xFFF0) == SC_MINIMIZE)
+            {
+                // 系统菜单/快捷键触发的最小化同样转为隐藏，避开原生停泊路径。
+                Hide();
                 return;
             }
 
@@ -572,7 +583,9 @@ namespace MouseWithoutBorders
                 Size = new Size(34, 30),
                 Location = new Point(bar.Width - 34 - 44, 17),
             };
-            minBtn.Click += (s, e) => WindowState = FormWindowState.Minimized;
+            // 隐藏而非最小化：无边框窗口 + 不在任务栏显示，原生最小化会把窗口
+            // 停泊成可见的小条（塌缩事故），且用户本来也无法从任务栏找回它。
+            minBtn.Click += (s, e) => Hide();
             bar.Controls.Add(minBtn);
 
             closeBtn = new FlatButton
