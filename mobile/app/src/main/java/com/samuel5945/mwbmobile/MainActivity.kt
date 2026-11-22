@@ -552,10 +552,11 @@ fun ConnectScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(t("· 单指滑动移动鼠标，点按=左键，双指点按=右键，三指点按=中键", "1 finger: move · tap: left · 2-finger tap: right · 3: middle"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· 双指滑动=滚轮，长按后拖动=左键拖拽", "2 fingers: scroll · long-press: drag"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· 输入框打字（含中文）点发送，直接进电脑并自动回车", "Type here — lands on the PC, auto Enter"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· PC 端需 v2026.11.22.8 及以上", "PC needs v2026.11.22.8+"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 单指移动 · 点按=左键", "· 1 finger: move · tap: left"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 双指点按=右键 · 三指点按=中键", "· 2-finger tap: right · 3-finger: middle"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 双指滑动=滚轮 · 长按拖拽", "· 2-finger slide: wheel · hold: drag"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 输入框打字直达电脑，自动回车", "· Type below → lands on PC, auto Enter"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· PC 端需 v2026.11.22.8+", "· PC needs v2026.11.22.8+"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 }
             }
         }
