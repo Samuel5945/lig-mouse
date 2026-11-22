@@ -105,11 +105,42 @@ namespace MouseWithoutBorders.Class
             return rv;
         }
 
+        // 自定义标志位（LLKHF 标准位 0x01/0x10/0x20/0x80 之外）：
+        // 置位时 kd.wVk 不是 VK 码，而是 UTF-16 码元，走 VK_PACKET Unicode 注入（手机端文字输入）。
+        private const int UNICODE_KEYBD_FLAG = 0x100;
+
+        private static void SendUnicodeChar(int codeUnit, bool isUp)
+        {
+            NativeMethods.INPUT structInput = default;
+            structInput.type = 1;
+            // KEYEVENTF_UNICODE 要求 wVk=0（MSDN）：填 VK_PACKET 会让 win32k 退化成
+            // 「wScan 低字节 → ANSI 字符」路径，中文全部变成 Latin-1 乱码。
+            structInput.ki.wVk = 0;
+            structInput.ki.wScan = (short)codeUnit;
+            structInput.ki.dwFlags = (int)NativeMethods.KEYEVENTF.UNICODE
+                | (int)(isUp ? NativeMethods.KEYEVENTF.KEYUP : NativeMethods.KEYEVENTF.KEYDOWN);
+            structInput.ki.time = 0;
+            structInput.ki.dwExtraInfo = NativeMethods.GetMessageExtraInfo();
+
+            Common.DoSomethingInTheInputSimulationThread(() =>
+            {
+                InputHook.RealData = false;
+                SendInputEx(structInput);
+                InputHook.RealData = true;
+            });
+        }
+
         internal static void SendKey(KEYBDDATA kd)
         {
             string log = string.Empty;
             NativeMethods.KEYEVENTF dwFlags = NativeMethods.KEYEVENTF.KEYDOWN;
             uint scanCode = 0;
+
+            if ((kd.dwFlags & UNICODE_KEYBD_FLAG) == UNICODE_KEYBD_FLAG)
+            {
+                SendUnicodeChar(kd.wVk, (kd.dwFlags & (int)WM.LLKHF.UP) == (int)WM.LLKHF.UP);
+                return;
+            }
 
             // http://msdn.microsoft.com/en-us/library/ms644967(VS.85).aspx
             if ((kd.dwFlags & (int)WM.LLKHF.UP) == (int)WM.LLKHF.UP)

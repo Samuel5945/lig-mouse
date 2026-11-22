@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 using MouseWithoutBorders.Class;
@@ -62,6 +63,8 @@ namespace MouseWithoutBorders
         private readonly List<Panel> pages = new List<Panel>();
         private Label statusPill;
         private Label statusSubtitle;
+        private Label phoneDiscoveryLabel;
+        private Label phoneListLabel;
         private Timer statusTimer;
         private bool loading = true;
         private bool dragging;
@@ -718,7 +721,7 @@ namespace MouseWithoutBorders
                 Panel page = new Panel
                 {
                     Dock = DockStyle.Fill,
-                    AutoScroll = i == 2,
+                    AutoScroll = true,
                     BackColor = ModernTheme.WindowBg,
                 };
                 pages.Add(page);
@@ -924,6 +927,34 @@ namespace MouseWithoutBorders
             AddText(pairCard, "若一直连不上：确认两台电脑在同一局域网、防火墙放行 TCP 15100 和 15101、安全码完全一致。", 22, 128, 8f, FontStyle.Regular, ModernTheme.TextMuted, 650);
 
             AddCard(page, 0, 408, 704, 82, "提示", "无界鼠标会在鼠标移出屏幕边缘时切到另一台电脑；剪贴板和文件拖拽也能跨机使用。");
+
+            RoundedCard phoneCard = AddCard(page, 0, 498, 704, 178, "手机连接", "手机打开「无界鼠标·手机端」app 会自动发现本机；点选本机并输入上方相同的安全码即可配对。");
+            phoneDiscoveryLabel = AddText(phoneCard, "● 自动发现：未运行", 22, 64, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
+            phoneListLabel = AddText(phoneCard, "", 22, 96, 9f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+            AddText(phoneCard, "看不到本机时：确认手机与本机连同一 WiFi；首次收到探测时如弹防火墙询问请选「允许」。", 22, 148, 8f, FontStyle.Regular, ModernTheme.TextMuted, 640);
+
+            System.Windows.Forms.Timer phoneTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            phoneTimer.Tick += (s, e) =>
+            {
+                if (!page.Visible)
+                {
+                    return;
+                }
+
+                phoneDiscoveryLabel.Text = $"● 自动发现：运行中（UDP {Common.tcpPort + 2}）";
+                phoneDiscoveryLabel.ForeColor = ModernTheme.TextPrimary;
+
+                List<(string MachineName, string Address)> phones = Common.Sk?.GetConnectedMachineSummaries();
+                if (phones == null || phones.Count == 0)
+                {
+                    phoneListLabel.Text = "已连接手机：（暂无）";
+                }
+                else
+                {
+                    phoneListLabel.Text = "已连接：" + string.Join("，", phones.Select(p => $"{p.MachineName}（{p.Address}）"));
+                }
+            };
+            phoneTimer.Start();
         }
 
         private void BuildLayoutPage(Panel page)

@@ -172,6 +172,29 @@ namespace MouseWithoutBorders.Class
             // set { tcpPort = value; }
         }
 
+        /// <summary>
+        /// 当前处于 Connected 状态的机器（含手机端），供设置界面显示。
+        /// </summary>
+        internal List<(string MachineName, string Address)> GetConnectedMachineSummaries()
+        {
+            var list = new List<(string, string)>();
+            lock (TcpSocketsLock)
+            {
+                foreach (TcpSk t in TcpSockets)
+                {
+                    if (t?.BackingSocket == null || t.Status != SocketStatus.Connected)
+                    {
+                        continue;
+                    }
+
+                    string ip = (t.BackingSocket.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "?";
+                    list.Add((t.MachineName ?? "?", ip));
+                }
+            }
+
+            return list;
+        }
+
         private static bool firstRun;
         private readonly long connectTimeout;
         private static int restartCount;
@@ -466,6 +489,7 @@ namespace MouseWithoutBorders.Class
             {
                 skMessageServer = new TcpServer(TcpPort + 1, new ParameterizedThreadStart(TCPServerThread));
                 skClipboardServer = new TcpServer(TcpPort, new ParameterizedThreadStart(AcceptConnectionAndSendClipboardData));
+                PhoneDiscoveryServer.Start(TcpPort + 2); // 手机端自动发现应答（UDP 广播探测）
             }
             catch (SocketException e)
             {

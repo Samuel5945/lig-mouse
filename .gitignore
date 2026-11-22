@@ -7,3 +7,13 @@ obj/
 dist/
 out/
 *.zip
+
+# 本会话/本机产物
+.zcode/
+
+# 手机端工程本地产物
+mobile/local.properties
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
+mobile/.idea/

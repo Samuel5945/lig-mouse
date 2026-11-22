@@ -12,7 +12,7 @@ using System.Windows.Forms;
 internal static class Launcher
 {
     private const string PayloadResource = "payload.zip";
-    private const string PayloadVersion = "2026.11.22.3";
+    private const string PayloadVersion = "2026.11.22.10";
     private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
     private const string MainProcessName = "PowerToys.MouseWithoutBorders";
     private const int WM_SHOW_SETTINGS_FORM = 0x406;
