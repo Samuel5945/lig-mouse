@@ -82,6 +82,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -713,11 +714,13 @@ fun TouchpadScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     currentTarget?.takeIf { it.isNotEmpty() } ?: "…",
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     color = Color(0xFFDCE3F2),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (connectedCount > 0) t("正在控制 · 已连接 $connectedCount/$totalCount", "Controlling · $connectedCount/$totalCount connected") else t("连接中…", "Connecting…"),
+                    if (connectedCount > 0) t("正在控制 · $connectedCount/$totalCount", "Controlling · $connectedCount/$totalCount") else t("连接中…", "Connecting…"),
                     fontSize = 11.sp,
                     color = if (connectedCount > 0) Color(0xFF66BB6A) else Color(0xFFFFB74D),
                 )
@@ -1075,8 +1078,8 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
         ) {
             Text("⌖", fontSize = 38.sp, color = Color(0xFF3E4A68))
             Spacer(modifier = Modifier.height(8.dp))
-            Text(t("单指移动 · 点按左键 · 双指滚动", "One finger move · Tap = left · Two-finger scroll"), fontSize = 12.sp, color = Color(0xFF414D6C))
-            Text(t("长按拖拽 · 双指点按右键 · 三指中键", "Long-press drag · Two-finger tap = right · Three-finger tap = middle"), fontSize = 12.sp, color = Color(0xFF364059))
+            Text(t("单指移动 · 点按左键 · 双指滚动", "Move · tap: left · 2-tap: right · 3-tap: middle"), fontSize = 11.sp, color = Color(0xFF414D6C), maxLines = 1)
+            Text(t("长按拖拽 · 双指点按右键 · 三指中键", "2-finger scroll · long-press: drag"), fontSize = 11.sp, color = Color(0xFF364059), maxLines = 1)
         }
     }
 }
