@@ -8,7 +8,7 @@
 前置条件（本机已验证）：
 - Visual Studio 2026/18+ Community（提供 Roslyn csc；`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe` 亦可编启动器）
 - 本机已安装过 无界鼠标 单文件版（作为 payload 来源与 net10 运行时来源）
-- 本机就是 Windows 10 1809+ x64
+- 本机就是 Windows 10 1809+ x64（Win11 亦可，已在 Win11 上验证；注意 Win10 与 Win11 需各自实测一遍 UI）
 
 ## 步骤（全部在本仓库根目录执行）
 
