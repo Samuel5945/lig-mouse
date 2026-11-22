@@ -17,3 +17,4 @@ mobile/.gradle/
 mobile/build/
 mobile/app/build/
 mobile/.idea/
+build-local/ResourceGen/refs.rsp
