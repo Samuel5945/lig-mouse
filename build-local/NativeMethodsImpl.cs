@@ -7,7 +7,7 @@ namespace MouseWithoutBorders.Class
 {
     internal partial class NativeMethods
     {
-        [DllImport("user32.dll")]
+        [DllImport("user32.dll", EntryPoint = "GetShellWindow")]
         private static extern IntPtr GetShellWindowNative();
 
         internal static partial IntPtr GetShellWindow()
@@ -15,7 +15,7 @@ namespace MouseWithoutBorders.Class
             return GetShellWindowNative();
         }
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [DllImport("user32.dll", EntryPoint = "GetWindowRect", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetWindowRectNative(IntPtr hWnd, out RECT rect);
 
@@ -33,7 +33,7 @@ namespace MouseWithoutBorders.Class
             return QueryFullProcessImageNameNative(hProcess, (uint)dwFlags, lpExeName, ref lpdwSize);
         }
 
-        [DllImport("shell32.dll", SetLastError = true)]
+        [DllImport("shell32.dll", EntryPoint = "SHQueryUserNotificationState", SetLastError = true)]
         private static extern int SHQueryUserNotificationStateNative(out USER_NOTIFICATION_STATE state);
 
         internal static partial int SHQueryUserNotificationState(out USER_NOTIFICATION_STATE state)

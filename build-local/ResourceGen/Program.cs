@@ -8,8 +8,10 @@ using System.Xml;
 
 internal static class ResourceGen
 {
-    private const string App = @"D:\githubrepos\powertoys\src\modules\MouseWithoutBorders\App";
-    private const string OutDir = @"D:\githubrepos\powertoys\dist\build";
+    // 本工具以 dist\tool-run\<apphost>.exe 身份运行，仓库根 = BaseDirectory 上两级。
+    private static readonly string RepoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\"));
+    private static string App => Path.Combine(RepoRoot, "src", "modules", "MouseWithoutBorders", "App");
+    private static string OutDir => Path.Combine(RepoRoot, "dist", "build");
     private const string BmType = "System.Drawing.Bitmap, System.Drawing";
     private const string IcoType = "System.Drawing.Icon, System.Drawing";
 

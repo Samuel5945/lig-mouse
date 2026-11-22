@@ -25,7 +25,7 @@ mkdir dist\tool-run
 xcopy /E /I /Y "%LOCALAPPDATA%\Programs\MouseWithoutBorders\app\*" dist\tool-run\
 %CSC% -noconfig -nologo -nostdlib+ -unsafe+ -target:winexe -platform:x64 -langversion:latest ^
   -out:dist\tool-run\PowerToys.MouseWithoutBorders.dll @build-local\ResourceGen\refs.rsp ^
-  build-local\ResourceGen\ResourceGen.cs
+  build-local\ResourceGen\Program.cs
 dist\tool-run\PowerToys.MouseWithoutBorders.exe
 
 rem 3. 生成资源嵌入行并编译主程序 DLL（-target:winexe 保留入口点，输出名为 .dll）

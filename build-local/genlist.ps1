@@ -47,5 +47,10 @@ foreach ($s in $sources) { $lines += '"' + $s + '"' }
 $lines += '"' + (Join-Path $PSScriptRoot 'GpoWrapperStub.cs') + '"'
 $lines += '"' + (Join-Path $PSScriptRoot 'AssemblyAttrs.cs') + '"'
 $lines += '"' + (Join-Path $PSScriptRoot 'NativeMethodsImpl.cs') + '"'
-Set-Content -Path $outRsp -Value $lines -Encoding Ascii
+Set-Content -Path $outRsp -Value $lines -Encoding UTF8
+
+# ResourceGen 的引用清单与主编译完全相同，一并刷新（rsp 含本机用户名路径，必须 UTF-8 BOM）。
+$refLines = @(); foreach ($r in $refs) { $refLines += '-r:"' + $r + '"' }
+Set-Content -Path (Join-Path $PSScriptRoot 'ResourceGen\refs.rsp') -Value $refLines -Encoding UTF8
+
 "refs=$($refs.Count) sources=$($sources.Count) -> $outRsp"
