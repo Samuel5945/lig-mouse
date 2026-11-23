@@ -1166,6 +1166,9 @@ namespace MouseWithoutBorders
             AddToggle(miscCard, 74, I18n.T("使用键位映射", "Use key mapping"), I18n.T("保留旧版自定义按键映射（一般用不到）", "Keep the legacy custom key mapping (rarely needed)"), () => false, null, false);
             AddToggle(miscCard, 130, I18n.T("隐藏登录界面 Logo", "Hide logon screen logo"), I18n.T("PowerToys 版未实现，此处不可用", "Not implemented in this build — disabled here"), () => false, null, false);
             AddToggle(miscCard, 186, I18n.T("禁用 Ctrl+Alt+Del 拦截", "Disable Ctrl+Alt+Del interception"), I18n.T("PowerToys 版未实现，此处不可用", "Not implemented in this build — disabled here"), () => false, null, false);
+
+            RoundedCard systemCard = AddCard(page, 0, 1274, 660, 130, I18n.T("系统", "System"), null);
+            AddToggle(systemCard, 74, I18n.T("开机自启", "Start with Windows"), I18n.T("登录 Windows 后自动在后台启动无界鼠标", "Launch Boundless Mouse automatically in the background after you sign in"), () => AutoStart.Enabled, v => AutoStart.SetEnabled(v));
         }
 
         private ToggleSwitch AddToggle(RoundedCard card, int y, string title, string description, Func<bool> getter, Action<bool> setter, bool enabled = true)

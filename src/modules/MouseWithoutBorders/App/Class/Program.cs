@@ -109,6 +109,12 @@ namespace MouseWithoutBorders.Class
                     serviceMode = false;
                 }
 
+                if (!serviceMode)
+                {
+                    // 开机自启自愈：让 HKCU Run 键与开关状态保持一致（含卸载残留清理）。
+                    AutoStart.EnsureRegistered();
+                }
+
                 // If we're started from the .dll module or from the service process, we should
                 // assume the service mode.
                 if (serviceMode && !runningAsSystem)
