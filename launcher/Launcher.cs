@@ -12,7 +12,8 @@ using System.Windows.Forms;
 internal static class Launcher
 {
     private const string PayloadResource = "payload.zip";
-    private const string PayloadVersion = "2026.11.22.17";
+    // 仅作日志展示的构建标签；安装判定已改为 payload 内容哈希（PayloadHash），两机出包不再需要协调版本号。
+    private const string PayloadVersion = "2026.11.23.0";
     private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
     private const string MainProcessName = "PowerToys.MouseWithoutBorders";
     private const int WM_SHOW_SETTINGS_FORM = 0x406;
@@ -53,12 +54,39 @@ internal static class Launcher
         }
     }
 
+    // 把 launcher 自身路径写进 HKCU\Software\MouseWithoutBorders，供主程序
+    // 的"开机自启"引用（Run 键指向 launcher，升级重解压后才启动新载荷）。
+    private static void RegisterLauncherPath()
+    {
+        try
+        {
+            string exePath = Assembly.GetExecutingAssembly().Location;
+            if (string.IsNullOrEmpty(exePath))
+            {
+                Log("register launcher path skipped: no assembly location");
+                return;
+            }
+
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey("Software\\MouseWithoutBorders"))
+            {
+                key.SetValue("LauncherPath", exePath);
+            }
+
+            Log("launcher path registered: " + exePath);
+        }
+        catch (Exception ex)
+        {
+            Log("register launcher path failed: " + ex.Message);
+        }
+    }
+
     [STAThread]
     private static void Main()
     {
-        Log("launcher start, payload " + PayloadVersion);
+        Log("launcher start, payload v" + PayloadVersion + " sha256=" + PayloadHash.Substring(0, 12));
         Log("os=" + Environment.OSVersion.VersionString + " x64os=" + Environment.Is64BitOperatingSystem + " clr=" + Environment.Version);
         Log("base=" + BaseDir);
+        RegisterLauncherPath();
 
         if (!Environment.Is64BitOperatingSystem)
         {
@@ -179,11 +207,42 @@ internal static class Launcher
         }
     }
 
+    // 内嵌 payload.zip 的 SHA256（小写十六进制）。作为安装标记：
+    // 内容变了必然不匹配 → 自动重解压；没变 → 秒启动。无需手工 bump 版本号。
+    private static string PayloadHash
+    {
+        get
+        {
+            if (payloadHash == null)
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResource))
+                {
+                    if (stream == null)
+                    {
+                        // 与 Extract() 的友好报错呼应：标记永不匹配，重解压时给出提示。
+                        payloadHash = "missing-payload";
+                    }
+                    else
+                    {
+                        using (var sha = new System.Security.Cryptography.SHA256Managed())
+                        {
+                            payloadHash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
+                        }
+                    }
+                }
+            }
+
+            return payloadHash;
+        }
+    }
+
+    private static string payloadHash;
+
     private static bool IsReady()
     {
         string marker = Path.Combine(AppDir, ".ready");
         return File.Exists(marker)
-            && File.ReadAllText(marker).Trim() == PayloadVersion
+            && File.ReadAllText(marker).Trim() == PayloadHash
             && File.Exists(Path.Combine(AppDir, MainExe));
     }
 
@@ -421,7 +480,7 @@ internal static class Launcher
             }
         }
 
-        File.WriteAllText(Path.Combine(temp, ".ready"), PayloadVersion);
+        File.WriteAllText(Path.Combine(temp, ".ready"), PayloadHash);
 
         if (Directory.Exists(AppDir))
         {
