@@ -1114,7 +1114,16 @@ namespace MouseWithoutBorders
         {
             AddHeading(page, I18n.T("选项", "Options"), I18n.T("这些开关会立即生效，并写入配置文件。", "These toggles take effect immediately and are saved to the settings file."));
 
-            RoundedCard mouseCard = AddCard(page, 0, 72, 660, 420, I18n.T("鼠标行为", "Mouse"), null);
+            // 系统卡片放在最上面：开机自启是最常被找的一项，不该埋在页面底部。
+            RoundedCard systemCard = AddCard(page, 0, 72, 660, 160, I18n.T("系统", "System"), null);
+            Label autoStartHint = AddText(systemCard, string.Empty, 24, 124, 8f, FontStyle.Regular, ModernTheme.TextSecondary, 560);
+            ToggleSwitch autoStartToggle = AddToggle(systemCard, 74, I18n.T("开机自启", "Start with Windows"), I18n.T("登录 Windows 后自动在后台启动无界鼠标", "Launch Boundless Mouse automatically in the background after you sign in"), () => AutoStart.Enabled, v =>
+            {
+                SyncAutoStartHint(autoStartHint, v, AutoStart.SetEnabled(v));
+            });
+            SyncAutoStartHint(autoStartHint, autoStartToggle.Checked, AutoStart.IsRegistered);
+
+            RoundedCard mouseCard = AddCard(page, 0, 240, 660, 420, I18n.T("鼠标行为", "Mouse"), null);
             AddToggle(mouseCard, 74, "Easy Mouse", I18n.T("鼠标移到屏幕边缘就自动切到另一台电脑", "Switch to the other PC when the mouse reaches a screen edge"), () => Setting.Values.EasyMouse == (int)EasyMouseOption.Enable, v =>
             {
                 Setting.Values.EasyMouse = v ? (int)EasyMouseOption.Enable : (int)EasyMouseOption.Disable;
@@ -1125,7 +1134,7 @@ namespace MouseWithoutBorders
             AddToggle(mouseCard, 298, I18n.T("相对移动鼠标", "Relative mouse motion"), I18n.T("兼容部分游戏和远控软件，通常不需要开", "For some games and remote-control apps; usually leave off"), () => Setting.Values.MoveMouseRelatively, v => Setting.Values.MoveMouseRelatively = v);
             AddToggle(mouseCard, 354, I18n.T("在对方屏幕绘制指针", "Draw pointer on remote screen"), I18n.T("控制另一台电脑时显示一个模拟指针", "Show a simulated pointer while controlling the other PC"), () => Setting.Values.DrawMouse, v => Setting.Values.DrawMouse = v);
 
-            RoundedCard shareCard = AddCard(page, 0, 500, 660, 250, I18n.T("共享", "Sharing"), null);
+            RoundedCard shareCard = AddCard(page, 0, 668, 660, 250, I18n.T("共享", "Sharing"), null);
             ToggleSwitch fileToggle = AddToggle(shareCard, 130, I18n.T("传输文件", "File transfer"), I18n.T("把文件拖到另一台电脑的屏幕上即可复制过去", "Drag files onto the other PC's screen to copy them over"), () => Setting.Values.TransferFile, v => Setting.Values.TransferFile = v);
             AddToggle(shareCard, 74, I18n.T("共享剪贴板", "Shared clipboard"), I18n.T("文本、图片可以在两台电脑之间复制粘贴", "Copy and paste text and images between PCs"), () => Setting.Values.ShareClipboard, v =>
             {
@@ -1157,18 +1166,40 @@ namespace MouseWithoutBorders
                 Setting.Values.TransferFile = false;
             }
 
-            RoundedCard netCard = AddCard(page, 0, 758, 660, 250, I18n.T("网络与诊断", "Network & diagnostics"), null);
+            RoundedCard netCard = AddCard(page, 0, 926, 660, 250, I18n.T("网络与诊断", "Network & diagnostics"), null);
             AddToggle(netCard, 74, I18n.T("仅限同一子网", "Same subnet only"), I18n.T("只连接同网段的电脑，更安全", "Only connect to PCs on the same subnet — safer"), () => Setting.Values.SameSubNetOnly, v => Setting.Values.SameSubNetOnly = v);
             AddToggle(netCard, 130, I18n.T("校验对方 IP 地址", "Validate peer IP address"), I18n.T("拒绝与机器名不匹配的连接", "Reject connections whose IP doesn't match the machine name"), () => Setting.Values.ReverseLookup, v => Setting.Values.ReverseLookup = v);
             AddToggle(netCard, 186, I18n.T("显示剪贴板/网络状态提示", "Show clipboard/network status"), I18n.T("在托盘弹出简短的状态通知", "Brief tray notifications for status changes"), () => Setting.Values.ShowClipNetStatus, v => Setting.Values.ShowClipNetStatus = v);
 
-            RoundedCard miscCard = AddCard(page, 0, 1016, 660, 250, I18n.T("兼容与其他", "Compatibility & misc"), null);
+            RoundedCard miscCard = AddCard(page, 0, 1184, 660, 250, I18n.T("兼容与其他", "Compatibility & misc"), null);
             AddToggle(miscCard, 74, I18n.T("使用键位映射", "Use key mapping"), I18n.T("保留旧版自定义按键映射（一般用不到）", "Keep the legacy custom key mapping (rarely needed)"), () => false, null, false);
             AddToggle(miscCard, 130, I18n.T("隐藏登录界面 Logo", "Hide logon screen logo"), I18n.T("PowerToys 版未实现，此处不可用", "Not implemented in this build — disabled here"), () => false, null, false);
             AddToggle(miscCard, 186, I18n.T("禁用 Ctrl+Alt+Del 拦截", "Disable Ctrl+Alt+Del interception"), I18n.T("PowerToys 版未实现，此处不可用", "Not implemented in this build — disabled here"), () => false, null, false);
+        }
 
-            RoundedCard systemCard = AddCard(page, 0, 1274, 660, 130, I18n.T("系统", "System"), null);
-            AddToggle(systemCard, 74, I18n.T("开机自启", "Start with Windows"), I18n.T("登录 Windows 后自动在后台启动无界鼠标", "Launch Boundless Mouse automatically in the background after you sign in"), () => AutoStart.Enabled, v => AutoStart.SetEnabled(v));
+        /// <summary>开关下方的状态行：区分「已开启」「已关闭」「写入失败」三种真实结果。</summary>
+        private void SyncAutoStartHint(Label hint, bool enabled, bool ok)
+        {
+            if (hint == null || hint.IsDisposed)
+            {
+                return;
+            }
+
+            if (!enabled)
+            {
+                hint.Text = I18n.T("已关闭：登录 Windows 后不会自动启动", "Off — won't start automatically when you sign in");
+                hint.ForeColor = ModernTheme.TextMuted;
+            }
+            else if (ok)
+            {
+                hint.Text = I18n.T("已开启：下次登录 Windows 时自动在后台启动", "On — starts automatically in the background the next time you sign in");
+                hint.ForeColor = ModernTheme.Success;
+            }
+            else
+            {
+                hint.Text = I18n.T("写入开机启动项失败，可能被安全软件拦截", "Couldn't write the startup entry — it may be blocked by security software");
+                hint.ForeColor = ModernTheme.Danger;
+            }
         }
 
         private ToggleSwitch AddToggle(RoundedCard card, int y, string title, string description, Func<bool> getter, Action<bool> setter, bool enabled = true)

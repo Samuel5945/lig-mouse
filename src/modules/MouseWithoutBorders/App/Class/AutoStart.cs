@@ -27,18 +27,50 @@ internal static class AutoStart
 
     internal static bool Enabled => ReadFlag();
 
-    internal static void SetEnabled(bool value)
+    /// <summary>Run 键当前是否确实指向本程序（供界面显示真实生效状态）。</summary>
+    internal static bool IsRegistered
     {
+        get
+        {
+            try
+            {
+                string command = GetCommand();
+                if (string.IsNullOrEmpty(command))
+                {
+                    return false;
+                }
+
+                using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(RunKeyPath))
+                {
+                    string existing = runKey?.GetValue(RunValueName) as string;
+                    return string.Equals(existing, command, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>切换开关。返回 false 表示状态没落到磁盘，或 Run 键没能写成期望值。</summary>
+    internal static bool SetEnabled(bool value)
+    {
+        bool saved = true;
         try
         {
             File.WriteAllText(Path.Combine(I18n.GetDirectory(), FileName), value ? "1" : "0");
         }
         catch (Exception ex)
         {
+            saved = false;
             Core.Logger.Log("AutoStart: failed to save flag: " + ex.Message);
         }
 
         EnsureRegistered();
+
+        // 关闭时只要 Run 键没残留就算成功；开启时要求确实写进去了。
+        return saved && (Enabled == value) && (!value || IsRegistered);
     }
 
     /// <summary>让 Run 键与开关状态一致（应用启动与切换开关时调用）。</summary>
