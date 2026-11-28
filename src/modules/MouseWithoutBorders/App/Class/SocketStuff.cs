@@ -852,6 +852,21 @@ namespace MouseWithoutBorders.Class
         private static readonly Dictionary<string, List<IPAddress>> BadIPs = new();
         private static readonly Lock BadIPsLock = new();
 
+        /// <summary>
+        /// Tailscale/CGNAT（100.64.0.0/10）与 IPv6 链路本地（fe80::/10）地址：
+        /// 对端 VPN 掉线或跨网段时直连 TCP 基本不可达，仅在无普通 LAN 地址可选时才作为兜底。
+        /// </summary>
+        private static bool IsVpnOrLinkLocalAddress(IPAddress ip)
+        {
+            if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                return ip.IsIPv6LinkLocal;
+            }
+
+            byte[] bytes = ip.GetAddressBytes();
+            return bytes.Length == 4 && bytes[0] == 100 && (bytes[1] & 0xC0) == 64;
+        }
+
         private static bool IsBadIP(string machineName, IPAddress ip)
         {
             lock (BadIPsLock)
@@ -937,23 +952,11 @@ namespace MouseWithoutBorders.Class
 
                     if (validatedAddresses.Count > 0)
                     {
+                        // 映射地址不再提前单独拨号：与 DNS 结果合并、统一按 LAN 优先过滤后在末尾发起连接，
+                        // 避免 DNS 只解析出 MagicDNS（CGNAT）地址时兜底连到已离线的 VPN 地址。
                         useName2IP = true;
 
                         Logger.LogDebug("Using both user-defined Name-to-IP mappings and DNS result for " + machineName);
-
-                        Common.ShowToolTip("Using both user-defined Name-to-IP mappings and DNS result for " + machineName, 3000, ToolTipIcon.Info, false);
-
-                        if (!CheckForSameSubNet(validatedAddresses, machineName))
-                        {
-                            return;
-                        }
-
-                        foreach (IPAddress vip in validatedAddresses)
-                        {
-                            StartNewTcpClientThread(machineName, vip);
-                        }
-
-                        validatedAddresses.Clear();
                     }
                 }
 
@@ -998,6 +1001,19 @@ namespace MouseWithoutBorders.Class
                     Logger.LogDebug(machineName + ipLog);
                 }
 
+                // Tailscale 的 MagicDNS 会把机器名解析出 CGNAT 段（100.64/10）地址，IPv6 还会带 fe80 链路本地地址；
+                // 对端 VPN 离线时每次重连都要白等一个完整 connect 超时。
+                // 用户映射（Name2IP）与 DNS 结果合并后统一过滤：只要还有普通 LAN 地址，就不兜底连接 VPN/链路本地地址。
+                List<IPAddress> allCandidates = validAddresses.Concat(validatedAddresses).Distinct().ToList();
+                Logger.Log($"{machineName} resolved: [{string.Join(", ", allCandidates.Select(ip => ip.ToString()))}]");
+                List<IPAddress> lanPreferred = allCandidates.Where(ip => !IsVpnOrLinkLocalAddress(ip)).ToList();
+                if (lanPreferred.Count > 0)
+                {
+                    allCandidates = lanPreferred;
+                }
+                validAddresses = allCandidates;
+                Logger.Log($"{machineName} dial: [{string.Join(", ", validAddresses.Select(ip => ip.ToString()))}]");
+
                 if (validAddresses.Count > 0)
                 {
                     if (!Setting.Values.ReverseLookup)
@@ -1007,6 +1023,9 @@ namespace MouseWithoutBorders.Class
                     }
                     else
                     {
+                        // 映射地址也参与反向解析校验；先清空避免与下面 Add 的结果重复
+                        validatedAddresses.Clear();
+
                         foreach (IPAddress ip in validAddresses)
                         {
                             if (IsBadIP(machineName, ip))
