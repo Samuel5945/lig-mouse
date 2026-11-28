@@ -240,10 +240,24 @@ fun ConnectScreen(
     var manualIp by remember { mutableStateOf("") }
     var manualPort by remember { mutableStateOf("15101") }
 
-    var showConfig by remember { mutableStateOf(pcs.isEmpty()) }
+    // 回到连接页时：还没添加过电脑、或上一轮安全码认证失败 → 自动展开配置区
+    var showConfig by remember {
+        mutableStateOf(pcs.isEmpty() || states.any { it.value.second == MwbConnection.State.AUTH_FAILED })
+    }
+    // 首连引导：安全码尚未保存时，输入框直接放在主卡片连接按钮上方；连过一次后收进配置区
+    var keyInMain by remember { mutableStateOf(prefs.getString("key", "").isNullOrBlank()) }
+    var hadPc by remember { mutableStateOf(pcs.isNotEmpty()) }
     var showHelp by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val isrc = remember { MutableInteractionSource() }
+
+    // 电脑列表圆点跟随真实连接状态（灰=未连接、橙=连接中、绿=已连接、红=安全码不匹配）
+    fun pcDotColor(pc: PcConfig): Color = when (states["${pc.ip}:${pc.port}"]?.second) {
+        MwbConnection.State.CONNECTED -> Color(0xFF66BB6A)
+        MwbConnection.State.CONNECTING, MwbConnection.State.HANDSHAKING -> Color(0xFFFFB74D)
+        MwbConnection.State.AUTH_FAILED -> Color(0xFFEF5350)
+        else -> Color(0xFF78819A)
+    }
 
     // 同网段自动发现
     var discovering by remember { mutableStateOf(false) }
@@ -277,6 +291,16 @@ fun ConnectScreen(
     // 首次打开（列表为空）自动搜索一次
     LaunchedEffect(Unit) {
         if (pcs.isEmpty()) startDiscovery()
+    }
+    // 列表清空（首次/删光）→ 重新展开配置方便继续添加；加入第一台 → 收起手动添加区，首连动线集中在主卡片
+    LaunchedEffect(pcs.isEmpty()) {
+        if (pcs.isEmpty()) {
+            hadPc = false
+            showConfig = true
+        } else if (!hadPc) {
+            hadPc = true
+            showConfig = false
+        }
     }
 
     Column(
@@ -340,7 +364,7 @@ fun ConnectScreen(
                 }
                 // 已保存的 PC 列表
                 if (pcs.isEmpty()) {
-                    Text(t("尚未添加电脑：点「自动发现」或展开配置手动添加", "No PCs yet: tap Discover, or add one in Settings"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("尚未添加电脑：点「自动发现」，或在下方配置里手动添加", "No PCs yet: tap Discover, or add one below"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         pcs.forEach { pc ->
@@ -348,7 +372,7 @@ fun ConnectScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(9.dp)
-                                        .background(Color(0xFF66BB6A), CircleShape),
+                                        .background(pcDotColor(pc), CircleShape),
                                 )
                                 Spacer(modifier = Modifier.width(9.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -367,50 +391,60 @@ fun ConnectScreen(
                 }
                 Text(t("设备名：$name", "Device name: $name"), fontSize = 12.sp, color = Color(0xFF8A93A8))
 
-                // 发现结果
+                // 发现结果（已保存的不再重复展示，列表就在上方）
                 if (discovering) {
                     Text(t("正在搜索同网段电脑…", "Searching the LAN…"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                } else if (discovered.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        discovered.forEach { pc ->
-                            val saved = pcs.any { it.ip == pc.ip && it.port == pc.port }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        interactionSource = isrc,
-                                        indication = null,
-                                        enabled = !saved,
-                                    ) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        addPc(PcConfig(pc.ip, pc.port, pc.name))
-                                    }
-                                    .padding(vertical = 4.dp),
-                            ) {
-                                Box(
+                } else {
+                    val newFound = discovered.filter { d -> pcs.none { it.ip == d.ip && it.port == d.port } }
+                    if (newFound.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            newFound.forEach { pc ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .size(8.dp)
-                                        .background(if (saved) Color(0xFF78819A) else Color(0xFF66BB6A), CircleShape),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(pc.name, fontSize = 14.sp, color = if (saved) Color(0xFF8A93A8) else Color(0xFFDCE3F2))
-                                    Text("${pc.ip}:${pc.port}", fontSize = 11.sp, color = Color(0xFF8A93A8))
+                                        .fillMaxWidth()
+                                        .clickable(interactionSource = isrc, indication = null) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            addPc(PcConfig(pc.ip, pc.port, pc.name))
+                                        }
+                                        .padding(vertical = 4.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(Color(0xFF66BB6A), CircleShape),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(pc.name, fontSize = 14.sp, color = Color(0xFFDCE3F2))
+                                        Text("${pc.ip}:${pc.port}", fontSize = 11.sp, color = Color(0xFF8A93A8))
+                                    }
+                                    Text("添加 ＋", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                 }
-                                Text(
-                                    if (saved) "已保存 ✓" else "添加 ＋",
-                                    fontSize = 12.sp,
-                                    color = if (saved) Color(0xFF6F7A92) else MaterialTheme.colorScheme.primary,
-                                )
                             }
                         }
+                    } else if (searchDone) {
+                        Text(
+                            if (discovered.isEmpty()) {
+                                t("未发现电脑：请确认与本机连同一 WiFi，PC 端为 v2026.11.22.9+", "No PCs found on this Wi-Fi")
+                            } else {
+                                t("发现的 ${discovered.size} 台电脑均已添加 ✓", "All ${discovered.size} discovered PCs added ✓")
+                            },
+                            fontSize = 12.sp,
+                            color = Color(0xFF8A93A8),
+                        )
                     }
-                } else if (searchDone) {
-                    Text(
-                        t("未发现电脑：请确认与本机连同一 WiFi，PC 端为 v2026.11.22.9+", "No PCs found on this Wi-Fi"),
-                        fontSize = 12.sp,
-                        color = Color(0xFF8A93A8),
+                }
+
+                // 首连流程：安全码还没保存时直接放在连接按钮上方，不用去折叠配置里找
+                if (keyInMain || key.isBlank()) {
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { key = it },
+                        label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (from PC settings)")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -421,6 +455,7 @@ fun ConnectScreen(
                             .putString("key", key.trim())
                             .putString("name", name.trim().ifEmpty { "Android" })
                             .apply()
+                        keyInMain = false
                         onConnect()
                     },
                     enabled = pcs.isNotEmpty() && key.isNotBlank() &&
@@ -436,6 +471,7 @@ fun ConnectScreen(
                         when {
                             states.any { it.value.second == MwbConnection.State.HANDSHAKING } -> t("握手中…", "Handshaking…")
                             states.any { it.value.second == MwbConnection.State.CONNECTING } -> t("连接中…", "Connecting…")
+                            pcs.isEmpty() -> t("先添加电脑", "Add a PC first")
                             else -> if (pcs.size > 1) t("连接全部（${pcs.size} 台）", "Connect all (${pcs.size})") else t("连 接", "Connect")
                         },
                         fontSize = 16.sp,
@@ -526,18 +562,21 @@ fun ConnectScreen(
                         Text(t("添加", "Add"))
                     }
                 }
-                OutlinedTextField(
-                    value = key,
-                    onValueChange = { key = it },
-                    label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (from PC settings)")) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                // 安全码已在主卡片展示时这里不重复出现
+                if (!keyInMain && key.isNotBlank()) {
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { key = it },
+                        label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (from PC settings)")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
-                    label = { Text(t("设备名（仅字母数字）", "Device name (ASCII)")) },
+                    onValueChange = { name = it.filter { c -> c.code in 0x20..0x7E } },
+                    label = { Text(t("设备名（ASCII，显示在电脑端）", "Device name (ASCII, shown on PC)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
