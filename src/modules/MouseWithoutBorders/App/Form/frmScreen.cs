@@ -875,7 +875,7 @@ namespace MouseWithoutBorders
         {
             // 独立版托盘文字固定为产品名：机器矩阵的 [机器名][…] 格式在托盘悬停
             // 提示里太长显示不全（截断成 [DESKT…[][]），矩阵详情在设置界面里看。
-            SetTrayIconText("无界鼠标");
+            SetTrayIconText(I18n.T("无界鼠标", "Boundless Mouse"));
         }
 
         internal void ShowToolTip(string txt, int timeOutInMilliseconds, ToolTipIcon icon = ToolTipIcon.Info, bool forceEvenIfHidingOldUI = false)

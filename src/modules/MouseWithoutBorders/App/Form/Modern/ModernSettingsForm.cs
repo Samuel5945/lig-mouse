@@ -18,6 +18,12 @@ namespace MouseWithoutBorders
     {
         private const int SidebarWidth = 208;
         private const int TitleBarHeight = 64;
+        // 内容区需要「侧栏 208 + 内边距 48 + 卡片 704」= 960 才放得下；窗口比这更窄时
+        // 卡片会被 Anchor Right 压窄，而里面的按钮/文字不跟着缩，右侧就被切掉。
+        private const int DesignWidth = 960;
+        private const int DesignHeight = 640;
+        private const int MinDesignWidth = 960;
+        private const int MinDesignHeight = 560;
         private const int WM_NCHITTEST = 0x0084;
         private const int WM_DPICHANGED = 0x02E0;
         private const int WM_ENTERSIZEMOVE = 0x0231;
@@ -48,10 +54,18 @@ namespace MouseWithoutBorders
             public int Bottom;
         }
 
+        // 本窗体是 PerMonitorV2 DPI 感知进程里的无边框自绘窗口，布局全部手写坐标。
+        // DPI 缩放统一由 uiScale + ScaleTree 负责（窗口客户区与控件树必须一起放大，
+        // 否则控件会溢出窗口——英文界面右侧被裁的根因）。不用 WinForms 的
+        // AutoScaleMode：它和 PerMonitorV2 的窗口尺寸换算会互相抵消。
         private float uiScale = 1f;
         private bool scaled;
         private bool inSizingMove;
         private float deferredScaleRatio = 1f;
+
+        // 卡片竖向流：页面里的卡片按创建顺序排下来，英文文案换行变高时
+        // 自动把后面的卡片往下推，避免文字被卡片底边裁掉。
+        private readonly Dictionary<Panel, List<RoundedCard>> pageCards = new Dictionary<Panel, List<RoundedCard>>();
 
         private static ModernSettingsForm instance;
         private readonly ChromePanel contentHost;
@@ -78,6 +92,8 @@ namespace MouseWithoutBorders
         private TextBox targetBox;
         private Label connectionState;
         private FlatButton keyRevealButton;
+        private FlatButton sidebarAdvanced;
+        private Label sidebarVersion;
 
         internal static void ShowSingleton()
         {
@@ -102,14 +118,14 @@ namespace MouseWithoutBorders
 
         private void EnsureUsableSize()
         {
-            int minWidth = (int)Math.Round(880 * uiScale);
-            int minHeight = (int)Math.Round(560 * uiScale);
+            int minWidth = Scaled(MinDesignWidth);
+            int minHeight = Scaled(MinDesignHeight);
             if (Width >= minWidth && Height >= minHeight)
             {
                 return;
             }
 
-            ClientSize = new Size((int)Math.Round(960 * uiScale), (int)Math.Round(640 * uiScale));
+            ClientSize = new Size(Scaled(DesignWidth), Scaled(DesignHeight));
             if (IsHandleCreated)
             {
                 Rectangle wa = Screen.FromControl(this).WorkingArea;
@@ -123,8 +139,11 @@ namespace MouseWithoutBorders
         {
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
+            // 关掉 WinForms 的自动缩放：本窗体的无边框布局全部手写坐标，
+            // 交给框架缩放会和 PerMonitorV2 的窗口尺寸换算互相抵消（实测
+            // 960 逻辑被显示成 480）。缩放统一由 uiScale + ScaleTree 负责。
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(960, 640);
+            ClientSize = new Size(DesignWidth, DesignHeight);
             BackColor = ModernTheme.WindowBg;
             ShowInTaskbar = false;
             Font = ModernTheme.Font(9f, FontStyle.Regular);
@@ -231,9 +250,7 @@ namespace MouseWithoutBorders
                 inSizingMove = false;
                 if (deferredScaleRatio != 1f)
                 {
-                    float ratio = deferredScaleRatio;
                     deferredScaleRatio = 1f;
-                    ScaleTree(this, ratio);
                     LayoutChrome();
                     UpdateWindowRegion();
                     ClampToUsableBounds();
@@ -252,20 +269,10 @@ namespace MouseWithoutBorders
                 return;
             }
 
-            float oldScale = uiScale;
-            // 钳住下限：再离谱的 DPI 值也不允许把 uiScale 拉到 1 以下，
-            // 否则 MinimumSize 会跟着变小，窗口就失去了尺寸底线。
-            float newScale = Math.Max(1f, newDpi / 96f);
-            float ratio = oldScale > 0 ? newScale / oldScale : 1f;
-            uiScale = newScale;
-
-            MinimumSize = new Size((int)Math.Round(880 * uiScale), (int)Math.Round(560 * uiScale));
-
-            // 拖动/拖边缩放进行中不碰窗口几何：拖拽循环还握着旧的起始矩形，
-            // 此时改 Bounds 会和它互相踩踏。先记账，松手后统一重排。
+            // 不手动缩放控件树：PerMonitorV2 下由 WinForms 自动按新 DPI 缩放。
+            // 这里只跟随系统建议的新窗口矩形，并重排自有布局（侧栏/内容区/卡片）。
             if (inSizingMove)
             {
-                deferredScaleRatio *= ratio;
                 return;
             }
 
@@ -273,11 +280,6 @@ namespace MouseWithoutBorders
             if (m.LParam != IntPtr.Zero)
             {
                 suggested = System.Runtime.InteropServices.Marshal.PtrToStructure<RECT>(m.LParam);
-            }
-
-            if (Math.Abs(ratio - 1f) > 0.001f)
-            {
-                ScaleTree(this, ratio);
             }
 
             // 最小化/最大化状态下 suggested 矩形不可信（最小化时窗口被挪到 -32000）。
@@ -298,8 +300,8 @@ namespace MouseWithoutBorders
         {
             if (WindowState == FormWindowState.Normal && x > -32000 && y > -32000)
             {
-                int minW = (int)Math.Round(880 * uiScale);
-                int minH = (int)Math.Round(560 * uiScale);
+                int minW = Scaled(MinDesignWidth);
+                int minH = Scaled(MinDesignHeight);
                 if (width < minW)
                 {
                     width = minW;
@@ -321,8 +323,8 @@ namespace MouseWithoutBorders
                 return;
             }
 
-            int minW = (int)Math.Round(880 * uiScale);
-            int minH = (int)Math.Round(560 * uiScale);
+            int minW = Scaled(MinDesignWidth);
+            int minH = Scaled(MinDesignHeight);
             if (Width < minW || Height < minH)
             {
                 Size = new Size(Math.Max(Width, minW), Math.Max(Height, minH));
@@ -350,15 +352,17 @@ namespace MouseWithoutBorders
             }
 
             scaled = true;
-            uiScale = GetUiScale();
 
+            // PerMonitorV2 下窗体句柄建立后才有真实 DPI；按它把整棵控件树放大，
+            // 同时窗口客户区同步放大——两者必须一起变，否则控件会溢出窗口。
+            uiScale = GetUiScale();
             if (uiScale > 1.01f)
             {
                 ScaleTree(this, uiScale);
-                ClientSize = new Size((int)Math.Round(960 * uiScale), (int)Math.Round(640 * uiScale));
+                ClientSize = new Size(Scaled(DesignWidth), Scaled(DesignHeight));
             }
 
-            MinimumSize = new Size((int)Math.Round(880 * uiScale), (int)Math.Round(560 * uiScale));
+            MinimumSize = new Size(Scaled(MinDesignWidth), Scaled(MinDesignHeight));
             LayoutChrome();
         }
 
@@ -378,6 +382,8 @@ namespace MouseWithoutBorders
             }
         }
 
+        private int Scaled(int designValue) => (int)Math.Round(designValue * uiScale);
+
         private void LayoutChrome()
         {
             if (titleBarPanel == null || sidebar == null || contentHost == null)
@@ -393,6 +399,149 @@ namespace MouseWithoutBorders
             sidebar.Bounds = new Rectangle(0, titleBarHeight, sidebarWidth, Math.Max(0, height - titleBarHeight));
             contentHost.Bounds = new Rectangle(sidebarWidth, titleBarHeight, Math.Max(0, width - sidebarWidth), Math.Max(0, height - titleBarHeight));
             LayoutTitleBar();
+            // 侧栏底部控件也每次重排：ScaleTree 会把它们的坐标乘上 uiScale，
+            // 只靠 Resize 事件补救不了（Resize 在缩放时不触发）。
+            LayoutSidebarFooter(sidebar, sidebarAdvanced, sidebarVersion);
+            ReflowCards();
+        }
+
+        // 按当前内容区可用宽度重排每张卡片：卡片宽度跟随页面（不再固定 704），
+        // 卡片内文字按新宽度重新换行；文字变高时把卡片撑高，后续卡片顺次下推。
+        // 这样英文文案比中文长也不会被卡片右边或底边裁掉。
+        private void ReflowCards()
+        {
+            foreach (KeyValuePair<Panel, List<RoundedCard>> pair in pageCards)
+            {
+                Panel page = pair.Key;
+                if (page == null || page.IsDisposed)
+                {
+                    continue;
+                }
+
+                // 卡片的父控件是页面（Dock=Fill 铺满 contentHost），可用宽度必须按页面
+                // 自己的客户区算；用 contentHost 的口径会让卡片比页面还宽或偏窄。
+                int available = page.ClientSize.Width;
+                if (page.VerticalScroll.Visible)
+                {
+                    available -= SystemInformation.VerticalScrollBarWidth;
+                }
+
+                available -= Scaled(2);
+                if (available <= 0)
+                {
+                    continue;
+                }
+
+                int previousBottom = 0;
+                foreach (RoundedCard card in pair.Value)
+                {
+                    if (card == null || card.IsDisposed)
+                    {
+                        continue;
+                    }
+
+                    CardLayout layout = card.Tag as CardLayout;
+                    if (layout == null)
+                    {
+                        continue;
+                    }
+
+                    int width = available;
+                    int left = card.Left;
+                    // 卡片高度先回到设计值，再按实际换行后的文字撑高。
+                    int height = layout.DesignHeight;
+
+                    // 卡片内所有文字控件都钳到卡片内宽：英文文案比设计宽度长时，
+                    // 靠收窄 MaximumSize 让它换行，而不是横向溢出被卡片右缘裁掉。
+                    int innerWidth = Math.Max(60, width - 44);
+                    foreach (Control child in card.Controls)
+                    {
+                        if (child is Label label)
+                        {
+                            int labelLeft = label.Left;
+                            int labelWidth = innerWidth - labelLeft + 22;
+                            if (labelWidth < 60)
+                            {
+                                labelWidth = 60;
+                            }
+
+                            label.MaximumSize = new Size(labelWidth, 0);
+                        }
+                    }
+
+                    // 卡片内所有文字控件（含标题、说明、状态行）的最下缘决定卡片真实高度。
+                    int contentBottom = 0;
+                    foreach (Control child in card.Controls)
+                    {
+                        if (child is Label label)
+                        {
+                            contentBottom = Math.Max(contentBottom, label.Bottom);
+                        }
+                        else
+                        {
+                            contentBottom = Math.Max(contentBottom, child.Bottom);
+                        }
+                    }
+
+                    if (contentBottom > 0)
+                    {
+                        height = Math.Max(height, contentBottom + 20);
+                    }
+
+                    // 顺次下推：前一张卡片变高后，后面的卡片跟着下移，保持原设计间距。
+                    int top = card.Top;
+                    if (previousBottom > 0 && top < previousBottom)
+                    {
+                        top = previousBottom + (int)Math.Round(14 * uiScale);
+                    }
+
+                    card.SetBounds(left, top, width, height);
+                    previousBottom = top + height;
+
+                    // 卡片内控件的横向位置按新宽度重算：ScaleTree 已经把坐标乘过
+                    // uiScale，卡片宽度又被这里改成实际可用宽度，两者不一致时
+                    // 靠右的按钮/开关会跑到卡片外面（英文界面右侧被裁的直接原因）。
+                    // 靠右的按钮按「从左到右」的原顺序整体贴到卡片右侧，保持彼此间距。
+                    List<FlatButton> rightButtons = new List<FlatButton>();
+                    foreach (Control child in card.Controls)
+                    {
+                        if (child is ToggleSwitch toggle)
+                        {
+                            toggle.Left = Math.Max(Scaled(200), width - toggle.Width - Scaled(24));
+                        }
+                        else if (child is MatrixPreview preview)
+                        {
+                            preview.Width = Math.Max(Scaled(200), width - Scaled(32));
+                        }
+                        else if (child is FlatButton button && (button.Anchor & AnchorStyles.Right) != 0)
+                        {
+                            rightButtons.Add(button);
+                        }
+                    }
+
+                    if (rightButtons.Count > 0)
+                    {
+                        // 按创建顺序（即设计里的从左到右）排，不能按当前 Left：
+                        // ScaleTree 已经改过 Left，用它排序会把顺序打乱。
+                        rightButtons.Sort((a, b) => a.TabIndex.CompareTo(b.TabIndex));
+                        int cursor = width - Scaled(20);
+                        for (int i = rightButtons.Count - 1; i >= 0; i--)
+                        {
+                            FlatButton button = rightButtons[i];
+                            cursor -= button.Width;
+                            button.Left = Math.Max(Scaled(120), cursor);
+                            cursor -= Scaled(8);
+                        }
+                    }
+                }
+
+                if (pair.Value.Count > 0)
+                {
+                    // AutoScrollMinSize 必须给足宽高：只给高度（宽度 0）时 WinForms
+                    // 不会把页面当成可滚动内容，滚轮完全无效，下方卡片看不到。
+                    page.AutoScrollMinSize = new Size(available, previousBottom + Scaled(20));
+                }
+            }
         }
 
         private void LayoutTitleBar()
@@ -446,6 +595,8 @@ namespace MouseWithoutBorders
             return scale < 1f ? 1f : scale;
         }
 
+        // 按比例放大整棵控件树。卡片宽度不参与放大：它由 ReflowCards 按窗口
+        // 实际宽度统一算，这里只放大固定尺寸的按钮/文本框等。
         private static void ScaleTree(Control parent, float s)
         {
             foreach (Control child in parent.Controls)
@@ -711,14 +862,33 @@ namespace MouseWithoutBorders
                 BackColor = Color.Transparent,
             };
             panel.Controls.Add(version);
-
-            panel.Resize += (s, e) =>
-            {
-                advanced.Location = new Point((int)Math.Round(10 * uiScale), panel.Height - (int)Math.Round(92 * uiScale));
-                version.Location = new Point((int)Math.Round(12 * uiScale), panel.Height - (int)Math.Round(46 * uiScale));
-            };
+            sidebarAdvanced = advanced;
+            sidebarVersion = version;
+            panel.Resize += (s, e) => LayoutSidebarFooter(panel, advanced, version);
 
             return panel;
+        }
+
+        // 侧栏底部两个控件贴底定位。用 ClientSize 而不是 Height：无边框窗口下
+        // Height 会被 DPI 缩放链污染（实测能算出 1124 这种远超窗口的值），
+        // 导致控件被推到窗口外看不见。
+        private void LayoutSidebarFooter(Control panel, Control advanced, Control version)
+        {
+            if (panel == null || advanced == null || version == null)
+            {
+                return;
+            }
+
+            int h = panel.ClientSize.Height;
+            if (h <= 0)
+            {
+                return;
+            }
+
+            int footerPad = Scaled(92);
+            int versionPad = Scaled(46);
+            advanced.Location = new Point(Scaled(10), Math.Max(Scaled(280), h - footerPad));
+            version.Location = new Point(Scaled(12), Math.Max(Scaled(326), h - versionPad));
         }
 
         private void SelectPage(int index)
@@ -794,9 +964,24 @@ namespace MouseWithoutBorders
             {
                 Location = new Point(x, y),
                 Size = new Size(width, height),
-                Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right,
+                // 不用 Anchor：宽度完全由 ReflowCards 按内容区可用宽度统一计算，
+                // Anchor 会和页面 AutoScroll 的自动重排互相打架（实测会把 704 压到 544）。
+                Anchor = AnchorStyles.Left | AnchorStyles.Top,
+                Tag = new CardLayout { DesignWidth = width, DesignHeight = height },
             };
             parent.Controls.Add(card);
+
+            // 记进页面卡片流：重建布局时按顺序重排，英文换行撑高后自动下推后续卡片。
+            if (parent is Panel page)
+            {
+                if (!pageCards.TryGetValue(page, out List<RoundedCard> list))
+                {
+                    list = new List<RoundedCard>();
+                    pageCards[page] = list;
+                }
+
+                list.Add(card);
+            }
 
             Label cardTitle = new Label
             {
@@ -820,11 +1005,19 @@ namespace MouseWithoutBorders
                     MaximumSize = new Size(width - 40, 0),
                     Location = new Point(20, 40),
                     BackColor = Color.Transparent,
+                    Tag = "cardDesc",
                 };
                 card.Controls.Add(desc);
             }
 
             return card;
+        }
+
+        // 卡片在重建布局时的原始设计尺寸，用来按当前实际宽度重算文字换行与卡片高度。
+        private sealed class CardLayout
+        {
+            internal int DesignWidth;
+            internal int DesignHeight;
         }
 
         private Label AddText(Control parent, string text, int x, int y, float size, FontStyle style, Color color, int width = 0)
@@ -895,6 +1088,10 @@ namespace MouseWithoutBorders
             {
                 Text = I18n.T("显示", "Show"),
                 Size = new Size(58, 32),
+                // 靠右锚定：卡片宽度变化时按钮组整体跟着走，不会被右边裁掉。
+                // TabIndex 兼作按钮组内的排列序号（ReflowCards 按它从左到右摆）。
+                TabIndex = 0,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Location = new Point(420, 107),
             };
             keyRevealButton.Click += (s, e) =>
@@ -908,6 +1105,8 @@ namespace MouseWithoutBorders
             {
                 Text = I18n.T("复制", "Copy"),
                 Size = new Size(58, 32),
+                TabIndex = 1,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Location = new Point(486, 107),
             };
             copy.Click += (s, e) =>
@@ -928,6 +1127,8 @@ namespace MouseWithoutBorders
             {
                 Text = I18n.T("重新生成", "Regenerate"),
                 Size = new Size(90, 32),
+                TabIndex = 2,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Location = new Point(554, 107),
             };
             newKey.MouseDown += (s, e) => generatingKey = true;
@@ -1124,7 +1325,7 @@ namespace MouseWithoutBorders
             SyncAutoStartHint(autoStartHint, autoStartToggle.Checked, AutoStart.IsRegistered);
 
             RoundedCard mouseCard = AddCard(page, 0, 240, 660, 420, I18n.T("鼠标行为", "Mouse"), null);
-            AddToggle(mouseCard, 74, "Easy Mouse", I18n.T("鼠标移到屏幕边缘就自动切到另一台电脑", "Switch to the other PC when the mouse reaches a screen edge"), () => Setting.Values.EasyMouse == (int)EasyMouseOption.Enable, v =>
+            AddToggle(mouseCard, 74, I18n.T("轻松鼠标", "Easy Mouse"), I18n.T("鼠标移到屏幕边缘就自动切到另一台电脑", "Switch to the other PC when the mouse reaches a screen edge"), () => Setting.Values.EasyMouse == (int)EasyMouseOption.Enable, v =>
             {
                 Setting.Values.EasyMouse = v ? (int)EasyMouseOption.Enable : (int)EasyMouseOption.Disable;
             });
@@ -1477,7 +1678,7 @@ namespace MouseWithoutBorders
             MachineStuff.SendMachineMatrix();
             LoadLayoutFromSettings();
             RefreshStatus();
-            Common.ShowToolTip(duplicateRemoved ? "布局已应用（重复的机器名已忽略），正在重连。" : "布局已应用，正在重连。", 3000);
+            Common.ShowToolTip(I18n.T(duplicateRemoved ? "布局已应用（重复的机器名已忽略），正在重连。" : "布局已应用，正在重连。", duplicateRemoved ? "Layout applied (duplicate names ignored), reconnecting." : "Layout applied, reconnecting."), 3000);
         }
 
         private static bool MatrixContains(string[] matrix, string name)
