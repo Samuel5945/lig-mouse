@@ -38,6 +38,7 @@ internal static class ResourceGen
         (@"Form\Settings\SetupPage4.resx", "MouseWithoutBorders.SetupPage4.resources"),
         (@"Form\Settings\SetupPage5.resx", "MouseWithoutBorders.SetupPage5.resources"),
         (@"Properties\Images.resx", "MouseWithoutBorders.Properties.Images.resources"),
+        (@"Assets\CursorThemes.resx", "MouseWithoutBorders.CursorThemes.resources"),
     };
 
     private static int Main()
@@ -67,6 +68,12 @@ internal static class ResourceGen
                             if (filePath.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
                             {
                                 w.AddTypeConverterResource(name, bytes, IcoType);
+                            }
+                            else if (filePath.EndsWith(".cur", StringComparison.OrdinalIgnoreCase)
+                                     || filePath.EndsWith(".ani", StringComparison.OrdinalIgnoreCase))
+                            {
+                                // 光标文件按原始字节存，运行时自己解出来写盘再 LoadCursorFromFile。
+                                w.AddResource(name, bytes);
                             }
                             else
                             {

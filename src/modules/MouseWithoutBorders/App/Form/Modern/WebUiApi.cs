@@ -342,8 +342,12 @@ internal static class WebUiApi
                 I18n.T("这是本机名称，请填写另一台电脑的机器名。", "That's this PC's own name. Enter the other PC's machine name."));
         }
 
-        // 连接前先把前端可能改过的安全码落盘，避免带着旧安全码发起请求。
-        ApplyKey(payload);
+        // 连接前先把前端可能改过的安全码落盘，避免带着旧安全码发起请求；
+        // 请求没带 key（安全码已在「连接」页落盘）时沿用现有安全码，不当作空码报错。
+        if (!string.IsNullOrWhiteSpace(payload?.Value<string>("key")))
+        {
+            ApplyKey(payload);
+        }
 
         string[] matrix = NormalizeMatrix(MachineStuff.MachineMatrix);
         if (!MatrixContains(matrix, local))
@@ -419,36 +423,18 @@ internal static class WebUiApi
 
     private static object SetPointer(JObject payload)
     {
-        if (payload?.Value<bool?>("reset") == true)
-        {
-            PointerFx.SetScalePercent(150);
-            PointerFx.SetColorHex(string.Empty);
-            PointerFx.SetOutline(true);
-            PointerFx.SetStyle(0);
-            return PointerSnapshot();
-        }
-
         foreach (KeyValuePair<string, JToken> pair in payload ?? new JObject())
         {
             switch (pair.Key)
             {
-                case "beautify":
-                    PointerFx.SetBeautify(pair.Value.Value<bool>());
+                case "theme":
+                    PointerFx.SetTheme(pair.Value.Value<int>());
                     break;
                 case "shakeEnlarge":
                     PointerFx.SetShakeEnlarge(pair.Value.Value<bool>());
                     break;
-                case "outline":
-                    PointerFx.SetOutline(pair.Value.Value<bool>());
-                    break;
-                case "scalePercent":
-                    PointerFx.SetScalePercent(Math.Clamp(pair.Value.Value<int>(), 100, 300));
-                    break;
-                case "colorHex":
-                    PointerFx.SetColorHex(pair.Value.Value<string>() ?? string.Empty);
-                    break;
-                case "style":
-                    PointerFx.SetStyle(Math.Clamp(pair.Value.Value<int>(), 0, 4));
+                case "scale":
+                    PointerFx.SetScalePercent(pair.Value.Value<int>());
                     break;
             }
         }
@@ -460,11 +446,9 @@ internal static class WebUiApi
     {
         return new
         {
-            beautify = PointerFx.Beautify,
-            scalePercent = PointerFx.ScalePercent,
-            colorHex = PointerFx.ColorHex,
-            outline = PointerFx.Outline,
-            style = PointerFx.Style,
+            theme = PointerFx.Theme,
+            themeCount = PointerFx.ThemeCount,
+            scale = PointerFx.ScalePercent,
             shakeEnlarge = PointerFx.ShakeEnlarge,
         };
     }

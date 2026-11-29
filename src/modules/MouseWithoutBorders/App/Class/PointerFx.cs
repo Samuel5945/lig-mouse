@@ -3,17 +3,18 @@
 // See the LICENSE file in the project root for more information.
 
 // <summary>
-//     指针特效：晃动放大 + 指针美化。
+//     指针特效：晃动放大 + 指针主题。
 //     - 晃动放大：后台线程 15ms 轮询 GetCursorPos，检测短时间内 X 方向的连续往返
 //       （方向翻转 ≥3 次；每摆累计幅度 ≥100px 且平均速度 ≥0.7px/ms；整条链净位移
 //       ≤位移总量的 40% 或 ≤80px——原地快速晃动才会命中，缓慢平移/来回拖滑块不算），
 //       命中后把系统指针临时放大（SetSystemCursor），停下约 1.2 秒自动还原。
 //       手机触控板快速左右滑动同样触发（注入的 SendInput 移动同样会体现在
 //       GetCursorPos 里）。
-//     - 指针美化：按「缩放百分比 + 主题色 + 描边」渲染箭头/工字/忙碌三种形状，
-//       替换系统光标（OCR_NORMAL/OCR_IBEAM/OCR_WAIT/OCR_APPSTARTING）。
-//     - 替换前用 CopyIcon 保存系统原光标，退出时按原样还原；哪怕进程异常退出，
-//       下次会话启动时也会先调 SystemParametersInfo(SPI_SETCURSORS) 重置一次兜底。
+//     - 指针主题：默认 / 极简克制 / 像素复古。两套主题的 .cur/.ani 随程序内嵌
+//       （Assets\CursorThemes.resx -> 字节数组），首次使用时解包到设置目录，
+//       再对 17 个 OCR 角色逐个 LoadCursorFromFile + SetSystemCursor。
+//     - 退出/切默认时按注册表方案文件还原全套系统光标（SPI_SETCURSORS 在本机失效）；
+//       进程异常退出后由下个会话启动时强制清理一次兜底。
 //     - 设置存设置目录 pointer.txt（key=value），与 autostart.txt / ui-lang.txt
 //       同一套路，不进 settings.json——避免为此改动 Settings.UI.Library 并重编依赖 DLL。
 // </summary>
@@ -24,65 +25,138 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
+using System.Resources;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace MouseWithoutBorders.Class;
 
 internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
+    private const string ThemeFolder = "cursors";
+    private const int AssetVersion = 1;      // 资源内容变了就 +1，强制重新解包
 
-    // ---------- 设置 ----------
+    // ---------- 主题 ----------
 
-    private static bool beautify;
-    private static int scalePercent = 150;   // 美化缩放，100-300
-    private static string colorHex = "";     // 空 = 系统默认色（白填充+黑描边）
-    private static bool outline = true;
-    private static int style;                // 箭头样式：0 经典 / 1 圆润 / 2 准星 / 3 圆点 / 4 三角
-    // 晃动放大默认开启（用户在设置里关过会存成 0，尊重已保存的偏好）
+    internal const int ThemeSystem = 0;
+    internal const int ThemeMinimal = 1;
+    internal const int ThemePixel = 2;
+    internal const int ThemeCount = 3;
+
+    private static int theme = ThemeSystem;
+    private static int scalePercent = 100;
     private static bool shakeEnlarge = true;
 
-    internal const int StyleCount = 5;
+    // 无清单进程的 LoadCursor / GetCursorPos 全是 DPI 虚拟化后的读数（200% 屏 +
+    // 大指针下真箭头物理 140px，进程里只看得到 32px）。主题 .cur 按文件原始 32px
+    // 直通会小得不成比例——初始化时用线程级 DPI 感知量一次系统箭头的真实边长，
+    // 主题光标与放大倍率全部按它折算，滑条 100% 才等于「跟系统指针一样大」。
+    private static float dpiScale = 1f;
+    private static int cursorBasePx = 32; // Win11 无障碍指针大小基准（96 DPI 下的边长）
 
-    internal static bool Beautify => beautify;
+    internal static int Theme => theme;
     internal static int ScalePercent => scalePercent;
-    internal static string ColorHex => colorHex;
-    internal static bool Outline => outline;
-    internal static int Style => style;
     internal static bool ShakeEnlarge => shakeEnlarge;
+
+    /// <summary>主题 -> 资源子目录名。</summary>
+    private static string ThemeSlug(int value) => value == ThemePixel ? "pixel" : "minimal";
+
+    /// <summary>OCR id 与主题文件名的一一对应（Busy 没有独立 OCR id，不参与替换）。</summary>
+    private static readonly (int Id, string File)[] Roles =
+    {
+        (RoleId.Arrow, "Arrow.cur"),
+        (RoleId.Help, "Help.cur"),
+        (RoleId.AppStarting, "AppStarting.ani"),
+        (RoleId.Wait, "Wait.ani"),
+        (RoleId.Crosshair, "Crosshair.cur"),
+        (RoleId.IBeam, "IBeam.cur"),
+        (RoleId.NWPen, "NWPen.cur"),
+        (RoleId.No, "No.cur"),
+        (RoleId.SizeNS, "SizeNS.cur"),
+        (RoleId.SizeWE, "SizeWE.cur"),
+        (RoleId.SizeNWSE, "SizeNWSE.cur"),
+        (RoleId.SizeNESW, "SizeNESW.cur"),
+        (RoleId.SizeAll, "SizeAll.cur"),
+        (RoleId.UpArrow, "UpArrow.cur"),
+        (RoleId.Hand, "Hand.cur"),
+        (RoleId.Pin, "Pin.cur"),
+        (RoleId.Person, "Person.cur"),
+    };
 
     // ---------- 光标替换状态 ----------
 
     private static readonly object gate = new();
     private static bool systemCursorsReset;                 // 本会话是否已动过系统光标
-    private static readonly Dictionary<int, IntPtr> savedOriginals = new(); // OCR id -> 原光标副本（CopyIcon）
     private static volatile int zoomState;                  // 0 = 常规，1 = 晃动放大中
 
-    private const int BaseScale = 100;
-    private const int ShakeScaleBoost = 220;                // 晃动时的额外放大（百分比叠加）
-    private const int MaxScale = 500;
+    private const int ShakeScaleBoost = 220;                // 晃动时相对原尺寸的放大百分比
+    private const int MaxZoomPx = 448;
 
     // ---------- 生命周期 ----------
 
     internal static void Initialize()
     {
         Load();
-        Core.Logger.Log($"PointerFx init: beautify={beautify} scale={scalePercent} color='{colorHex}' outline={outline} style={style} shake={shakeEnlarge}");
-
-        // 兜底：若上一会话异常退出留下了自定义指针，先按注册表主题重置一次。
         try
         {
-            _ = SystemParametersInfo(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
+            using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop\WindowMetrics");
+            if (key?.GetValue("AppliedDPI") is int dpi && dpi > 0)
+            {
+                dpiScale = dpi / 96f;
+            }
+        }
+        catch
+        {
+            // 取不到就按 100% 走，行为退回文件原始尺寸
+        }
+
+        // 兜底：无论从哪条路径退出（托盘退出已被 frmScreen.FormClosing -> Cleanup 覆盖），
+        // 都在进程结束时把系统光标还回去，避免留下自定义指针。
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try
+            {
+                RestoreOriginals();
+            }
+            catch
+            {
+            }
+        };
+
+        // 指针大小基准读注册表（无障碍「指针大小」滑条 + DPI 折算），不再从光标槽
+        // 量尺寸——槽位可能残留上一会话的主题/放大光标，量出来就是错的
+        try
+        {
+            using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors");
+            if (key?.GetValue("CursorBaseSize") is int baseSize && baseSize is >= 16 and <= 256)
+            {
+                cursorBasePx = baseSize;
+            }
+        }
+        catch
+        {
+        }
+
+        // 兜底：若上一会话异常退出（被杀/崩溃）留下了主题或放大的指针，先按注册表
+        // 方案文件强制清一次。SPI_SETCURSORS 在本机失效（返回 False/错误 998），
+        // 不能再指望它。
+        try
+        {
+            RestoreSchemeCursors(force: true);
         }
         catch (Exception e)
         {
-            Core.Logger.Log("PointerFx: reset cursors failed: " + e.Message);
+            Core.Logger.Log("PointerFx: init restore failed: " + e.Message);
         }
 
-        if (beautify)
+        Core.Logger.Log($"PointerFx init: theme={theme} scale={scalePercent}% base={cursorBasePx}px dpi={dpiScale:0.##} shake={shakeEnlarge}");
+
+        if (theme != ThemeSystem)
         {
-            Apply(BeautifyScale());
+            ApplyTheme(theme);
         }
 
         if (shakeEnlarge)
@@ -93,48 +167,19 @@ internal static class PointerFx
 
     internal static void Shutdown()
     {
+        Core.Logger.Log($"PointerFx shutdown: applied={systemCursorsReset}");
         StopShakeWatcher();
         RestoreOriginals();
+        Core.Logger.Log($"PointerFx shutdown done: applied={systemCursorsReset}");
     }
 
     // ---------- 对设置界面的写入口 ----------
 
-    internal static void SetBeautify(bool on)
+    internal static void SetTheme(int value)
     {
-        Core.Logger.Log($"PointerFx: SetBeautify({on})");
-        beautify = on;
-        Save();
-        ReapplyBase();
-    }
-
-    internal static void SetScalePercent(int value)
-    {
-        Core.Logger.Log($"PointerFx: SetScalePercent({value})");
-        scalePercent = Math.Max(BaseScale, Math.Min(300, value));
-        Save();
-        ReapplyBase();
-    }
-
-    internal static void SetColorHex(string hex)
-    {
-        Core.Logger.Log($"PointerFx: SetColorHex('{hex}')");
-        colorHex = hex ?? "";
-        Save();
-        ReapplyBase();
-    }
-
-    internal static void SetOutline(bool on)
-    {
-        Core.Logger.Log($"PointerFx: SetOutline({on})");
-        outline = on;
-        Save();
-        ReapplyBase();
-    }
-
-    internal static void SetStyle(int index)
-    {
-        Core.Logger.Log($"PointerFx: SetStyle({index})");
-        style = Math.Max(0, Math.Min(StyleCount - 1, index));
+        value = Math.Max(ThemeSystem, Math.Min(ThemeCount - 1, value));
+        Core.Logger.Log($"PointerFx: SetTheme({value})");
+        theme = value;
         Save();
         ReapplyBase();
     }
@@ -153,285 +198,278 @@ internal static class PointerFx
         }
     }
 
+    // ---------- 旧 WinForms 设置窗的兼容垫片 ----------
+    // ModernSettingsForm 已标记为「保留以备回滚」，界面本身不可达；
+    // 这里只保证它能编译，并把旧的「美化开关」映射到主题，避免出现悬空 API。
+    internal const int StyleCount = 1;
+
+    internal static bool Beautify => theme != ThemeSystem;
+
+    internal static string ColorHex => string.Empty;
+
+    internal static bool Outline => true;
+
+    internal static int Style => ThemeSystem;
+
+    internal static void SetBeautify(bool on) => SetTheme(on ? ThemeMinimal : ThemeSystem);
+
+    internal static void SetScalePercent(int value)
+    {
+        value = Math.Max(100, Math.Min(300, value));
+        if (value == scalePercent)
+        {
+            return;
+        }
+
+        scalePercent = value;
+        Save();
+        ReapplyBase();
+    }
+
+    internal static void SetColorHex(string hex)
+    {
+    }
+
+    internal static void SetOutline(bool on)
+    {
+    }
+
+    internal static void SetStyle(int index)
+    {
+    }
+
     private static void ReapplyBase()
     {
         lock (gate)
         {
             zoomState = 0;
-            if (beautify)
+            if (theme != ThemeSystem)
             {
-                // Apply 幂等：savedOriginals 只在首次替换前保存一次原光标。
-                // （曾有过「只在 systemCursorsReset 时才应用」的写法，首次启用
-                // 美化时该标志还是 false，导致开了开关指针毫无变化。）
-                Core.Logger.Log($"PointerFx: apply base scale={BeautifyScale()}% style={style} color='{colorHex}' outline={outline}");
-                Apply(BeautifyScale());
+                ApplyTheme(theme);
             }
             else if (systemCursorsReset)
             {
-                Core.Logger.Log("PointerFx: restore originals (beautify off)");
+                Core.Logger.Log("PointerFx: restore originals (theme = system)");
                 RestoreOriginals();
             }
         }
     }
 
-    private static int BeautifyScale() => Math.Max(BaseScale, Math.Min(MaxScale, scalePercent));
+    // ---------- 主题解包与应用 ----------
 
-    // ---------- 渲染 + 替换 ----------
-
-    private static void Apply(int scalePercentToUse)
+    private static void ApplyTheme(int value)
     {
-        Color fill = ParseColor(colorHex, Color.FromArgb(255, 255, 255));
-        Color edge = outline ? ContrastEdge(fill) : Color.FromArgb(0, 0, 0);
-
-        ReplaceCursor(RoleId.Arrow, RenderArrowByStyle(style, scalePercentToUse, fill, edge));
-        ReplaceCursor(RoleId.IBeam, RenderIBeam(scalePercentToUse, fill, edge));
-        ReplaceCursor(RoleId.Wait, RenderRing(scalePercentToUse, fill, edge));
-        ReplaceCursor(RoleId.AppStarting, RenderRing(scalePercentToUse, fill, edge, hollow: true));
-
-        systemCursorsReset = true;
-    }
-
-    // ---------- 箭头样式 ----------
-
-    private static IntPtr RenderArrowByStyle(int styleIndex, int scalePercentToUse, Color fill, Color edge)
-    {
-        switch (styleIndex)
+        string dir = EnsureThemeDir(value);
+        if (dir == null)
         {
-            case 1: return RenderArrowRounded(scalePercentToUse, fill, edge);
-            case 2: return RenderCrosshair(scalePercentToUse, fill, edge);
-            case 3: return RenderDot(scalePercentToUse, fill, edge);
-            case 4: return RenderTriangle(scalePercentToUse, fill, edge);
-            default: return RenderArrow(scalePercentToUse, fill, edge);
-        }
-    }
-
-    /// <summary>圆润：同经典轮廓，但用宽圆角笔触把箭头「描胖」，观感接近 macOS。</summary>
-    private static IntPtr RenderArrowRounded(int scalePercentToUse, Color fill, Color edge)
-    {
-        PointF[] shape =
-        {
-            new(0f, 0f),
-            new(0f, 21.5f),
-            new(5.8f, 16.6f),
-            new(8.6f, 23.6f),
-            new(11.6f, 22.4f),
-            new(8.8f, 15.5f),
-            new(14.6f, 15.5f),
-        };
-
-        int size = Px(scalePercentToUse, 32);
-        int pad = Math.Max(3, Px(scalePercentToUse, 3f));
-        int k = size - (pad * 2);
-        PointF[] pts = new PointF[shape.Length];
-        for (int i = 0; i < shape.Length; i++)
-        {
-            pts[i] = new PointF(pad + (shape[i].X / 24f * k), pad + (shape[i].Y / 24f * k));
+            Core.Logger.Log($"PointerFx: theme {value} assets unavailable, keep current cursors");
+            return;
         }
 
-        using Bitmap bmp = new(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
+        int applied = 0;
+        foreach ((int id, string file) in Roles)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float body = Math.Max(3f, k * 0.17f);
-            float rim = Math.Max(1.8f, k * 0.06f);
-
-            using Pen back = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), body + (rim * 2))
+            string path = Path.Combine(dir, file);
+            if (!File.Exists(path))
             {
-                LineJoin = LineJoin.Round,
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round,
-            };
-            g.DrawPolygon(back, pts);
-
-            using Pen front = new(Color.FromArgb(fill.A, fill.R, fill.G, fill.B), body)
-            {
-                LineJoin = LineJoin.Round,
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round,
-            };
-            g.DrawPolygon(front, pts);
-
-            using SolidBrush brush = new(fill);
-            g.FillPolygon(brush, pts);
-        }
-
-        return BuildCursor(bmp, pad, pad, scalePercentToUse);
-    }
-
-    /// <summary>准星：十字线 + 中心空隙 + 小圆点，热点在中心。</summary>
-    private static IntPtr RenderCrosshair(int scalePercentToUse, Color fill, Color edge)
-    {
-        int size = Px(scalePercentToUse, 32);
-        int c = size / 2;
-        int len = (int)(size * 0.44f);
-        int gap = (int)(size * 0.11f);
-
-        using Bitmap bmp = new(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float stroke = Math.Max(2.2f, size * 0.07f);
-            float rim = Math.Max(1.2f, size * 0.035f);
-            using Pen back = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), stroke + (rim * 2));
-            using Pen front = new(Color.FromArgb(fill.A, fill.R, fill.G, fill.B), stroke);
-            foreach (Pen pen in new[] { back, front })
-            {
-                pen.StartCap = LineCap.Round;
-                pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, c - len, c, c - gap, c);
-                g.DrawLine(pen, c + gap, c, c + len, c);
-                g.DrawLine(pen, c, c - len, c, c - gap);
-                g.DrawLine(pen, c, c + gap, c, c + len);
+                continue;
             }
 
-            using SolidBrush brush = new(fill);
-            int dotR = Math.Max(2, (int)(size * 0.035f));
-            g.FillEllipse(brush, c - dotR, c - dotR, dotR * 2, dotR * 2);
-        }
-
-        return BuildCursor(bmp, c, c, scalePercentToUse);
-    }
-
-    /// <summary>圆点：实心圆点 + 对比描边，热点在中心，极简风。</summary>
-    private static IntPtr RenderDot(int scalePercentToUse, Color fill, Color edge)
-    {
-        int size = Px(scalePercentToUse, 32);
-        int r = (int)(size * 0.28f);
-        int c = size / 2;
-
-        using Bitmap bmp = new(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float rim = Math.Max(1.6f, size * 0.055f);
-            Rectangle rect = new(c - r, c - r, r * 2, r * 2);
-            using SolidBrush brush = new(fill);
-            g.FillEllipse(brush, rect);
-            using Pen pen = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), rim);
-            g.DrawEllipse(pen, rect);
-        }
-
-        return BuildCursor(bmp, c, c, scalePercentToUse);
-    }
-
-    /// <summary>三角：实心三角形，顶点朝上微微左倾，热点在顶点。</summary>
-    private static IntPtr RenderTriangle(int scalePercentToUse, Color fill, Color edge)
-    {
-        int size = Px(scalePercentToUse, 32);
-        PointF[] pts =
-        {
-            new(size * 0.48f, size * 0.10f),
-            new(size * 0.12f, size * 0.88f),
-            new(size * 0.86f, size * 0.82f),
-        };
-
-        using Bitmap bmp = new(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using GraphicsPath path = new();
-            path.AddPolygon(pts);
-            using SolidBrush brush = new(fill);
-            g.FillPath(brush, path);
-            using Pen pen = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), Math.Max(1.8f, size * 0.07f))
+            // .cur/.ani 都直接按目标尺寸加载（系统缩放器热点等比、画质干净）；
+            // 不能用 Cursor.DrawStretched 重绘——它对 alpha 位图做抖动，放大后
+            // 出现斜线阴影/网点伪影（用户实测打回过一次）
+            IntPtr handle = LoadImage(IntPtr.Zero, path, IMAGE_CURSOR, BaseArrowPx, BaseArrowPx, LR_LOADFROMFILE);
+            if (handle == IntPtr.Zero)
             {
-                LineJoin = LineJoin.Round,
-            };
-            g.DrawPath(pen, path);
+                Core.Logger.Log($"PointerFx: LoadCursorFromFile failed: {file}");
+                continue;
+            }
+
+            ReplaceCursor(id, handle);
+            applied++;
         }
 
-        return BuildCursor(bmp, pts[0].X, pts[0].Y, scalePercentToUse);
+        systemCursorsReset = applied > 0;
+        Core.Logger.Log($"PointerFx: theme {value} applied, {applied}/{Roles.Length} roles, scale={scalePercent}%");
     }
 
-    private static void ReplaceCursor(int roleId, IntPtr hCursor)
+    /// <summary>把内嵌的 .cur/.ani 解到设置目录，返回目录；失败返回 null。</summary>
+    private static string EnsureThemeDir(int value)
     {
-        if (hCursor == IntPtr.Zero)
+        string slug = ThemeSlug(value);
+        string dir = Path.Combine(I18n.GetDirectory(), ThemeFolder, slug);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            string stamp = Path.Combine(dir, ".version");
+            bool fresh = File.Exists(stamp) && File.ReadAllText(stamp).Trim() == AssetVersion.ToString(CultureInfo.InvariantCulture);
+
+            string resName = FindCursorResourceName();
+            if (resName == null)
+            {
+                Core.Logger.Log("PointerFx: CursorThemes resource not found");
+                return null;
+            }
+
+            ResourceManager rm = new(resName, typeof(PointerFx).Assembly);   // ResourceManager 不实现 IDisposable
+            foreach ((_, string file) in Roles)
+            {
+                string target = Path.Combine(dir, file);
+                if (fresh && File.Exists(target))
+                {
+                    continue;
+                }
+
+                if (rm.GetObject(slug + "/" + file) is not byte[] bytes || bytes.Length == 0)
+                {
+                    Core.Logger.Log($"PointerFx: missing asset {slug}/{file}");
+                    return null;
+                }
+
+                File.WriteAllBytes(target, bytes);
+            }
+
+            File.WriteAllText(stamp, AssetVersion.ToString(CultureInfo.InvariantCulture));
+            return dir;
+        }
+        catch (Exception e)
+        {
+            Core.Logger.Log("PointerFx: materialize theme failed: " + e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>两种构建方式（SDK / 本地 csc）资源名不同，按后缀查找。</summary>
+    private static string FindCursorResourceName()
+    {
+        foreach (string name in typeof(PointerFx).Assembly.GetManifestResourceNames())
+        {
+            if (name.EndsWith("CursorThemes.resources", StringComparison.OrdinalIgnoreCase))
+            {
+                return name[..^".resources".Length];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>当前 scalePercent 下的基础光标物理边长（注册表基准 × DPI × 用户缩放）。
+    /// scale=100 即与系统指针默认尺寸一致。</summary>
+    private static int BaseArrowPx =>
+        Math.Max(16, (int)(cursorBasePx * dpiScale) * scalePercent / 100);
+
+    /// <summary>注册表方案里某角色的光标文件路径；相对路径按 Windows 目录解析。</summary>
+    private static string GetRegistryCursorPath(string valueName)
+    {
+        try
+        {
+            using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors");
+            string path = key?.GetValue(valueName) as string;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return null;
+            }
+
+            if (!Path.IsPathRooted(path))
+            {
+                path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Cursors", path);
+            }
+
+            return path;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>晃动放大：只放大箭头，用完由 ReapplyBase/ExitZoom 还原。
+    /// 一律从光标文件放大（默认主题用注册表方案的 Arrow 文件），绝不从光标槽
+    /// 取现成句柄——槽位可能残留上一轮放大结果，链式放大只会越滚越大。</summary>
+    private static void ApplyThemeZoom(int percent)
+    {
+        string path = theme == ThemeSystem
+            ? GetRegistryCursorPath("Arrow") ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Cursors", "aero_arrow.cur")
+            : Path.Combine(EnsureThemeDir(theme) ?? string.Empty, "Arrow.cur");
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             return;
         }
 
-        if (!savedOriginals.ContainsKey(roleId))
+        int size = Math.Max(BaseArrowPx, Math.Min(MaxZoomPx, BaseArrowPx * percent / 100));
+        IntPtr handle = LoadScaledCursor(path, size);
+        if (handle != IntPtr.Zero)
         {
-            IntPtr current = LoadCursor(IntPtr.Zero, (IntPtr)roleId);
-            IntPtr copy = CopyIcon(current);
-            if (copy != IntPtr.Zero)
-            {
-                savedOriginals[roleId] = copy;
-            }
+            ReplaceCursor(RoleId.Arrow, handle);
+            systemCursorsReset = true; // 默认主题下放大同样动过系统光标，放行 ExitZoom 的还原闸门
         }
-
-        // SetSystemCursor 会接管并销毁传入的句柄，不需要（也不能）再 DestroyIcon。
-        _ = SetSystemCursor(hCursor, roleId);
     }
 
-    private static void RestoreOriginals()
+    /// <summary>按目标尺寸直接加载光标文件（LoadImage 系统缩放：热点等比、画质干净）。
+    /// 绝不用 Cursor.DrawStretched 重绘——它对带 alpha 的位图做抖动，放大后满屏
+    /// 斜线阴影/网点（实测对照：DrawStretched 脏、LoadImage 直接缩放干净）。</summary>
+    private static IntPtr LoadScaledCursor(string path, int sizePx)
     {
-        lock (gate)
-        {
-            zoomState = 0;
-            if (!systemCursorsReset)
-            {
-                return;
-            }
+        return LoadImage(IntPtr.Zero, path, IMAGE_CURSOR, sizePx, sizePx, LR_LOADFROMFILE);
+    }
 
-            foreach (KeyValuePair<int, IntPtr> pair in savedOriginals)
+    /// <summary>现绘一枚经典纯黑衬线工字（Windows 默认 IBeam 样式，32 设计稿）。
+    /// 用经典单色 AND/XOR 光标实现——32bpp alpha 路线的 GetHbitmap 会把透明区
+    /// 写成不透明（黑色方块），libeam.cur 多帧混色格式 LoadImage 后行为也不可靠
+    /// （实测 64 帧加载后渲染全透明），单色 AND/XOR 是唯一稳定路线。</summary>
+    private static IntPtr BuildClassicIBeam(int sizePx)
+    {
+        int rowBytes = ((sizePx + 15) / 16) * 2;
+        byte[] bits = new byte[rowBytes * sizePx * 2]; // AND(上) + XOR(下) 双高
+        Array.Fill(bits, (byte)0xFF, 0, rowBytes * sizePx);          // AND: 全透明
+        Array.Fill(bits, (byte)0x00, rowBytes * sizePx, rowBytes * sizePx); // XOR: 全 0
+        // 注意 XOR 必须全 0：透明区 = AND=1+XOR=0（屏幕不变），XOR=1 会反色
+
+        float u = sizePx / 32f;
+        void FillRect(double rx, double ry, double rw, double rh)
+        {
+            int rx0 = Math.Max(0, (int)Math.Round(rx * u));
+            int ry0 = Math.Max(0, (int)Math.Round(ry * u));
+            int rw0 = Math.Max(1, (int)Math.Round(rw * u));
+            int rh0 = Math.Max(1, (int)Math.Round(rh * u));
+            for (int yy = ry0; yy < ry0 + rh0 && yy < sizePx; yy++)
             {
-                IntPtr copy = CopyIcon(pair.Value);
-                if (copy != IntPtr.Zero)
+                for (int xx = rx0; xx < rx0 + rw0 && xx < sizePx; xx++)
                 {
-                    _ = SetSystemCursor(copy, pair.Key);
+                    byte m = (byte)(0x80 >> (xx & 7));
+                    bits[yy * rowBytes + (xx >> 3)] &= (byte)~m; // AND: 工字区不透明（XOR 已 0 = 黑）
                 }
             }
-
-            systemCursorsReset = false;
         }
-    }
 
-    // ---------- 形状渲染 ----------
+        // glyph 高 20/32 居中（系统默认 IBeam 比例；预览条是 2 倍放大示意，
+        // 两者几何基准不同，勿互相同步）
+        FillRect(12, 5, 8, 1);       // 顶衬线
+        FillRect(15.25, 5, 1.5, 21); // 竖杆
+        FillRect(12, 25, 8, 1);      // 底衬线
 
-    private static Color ParseColor(string hex, Color fallback)
-    {
-        if (string.IsNullOrWhiteSpace(hex) || (!hex.StartsWith("#") && hex.Length != 6 && hex.Length != 8))
+        IntPtr hMask = CreateBitmap(sizePx, sizePx * 2, 1, 1, bits);
+        if (hMask == IntPtr.Zero)
         {
-            return fallback;
+            return IntPtr.Zero;
         }
 
-        try
+        ICONINFO info = new()
         {
-            string s = hex.TrimStart('#');
-            if (s.Length == 6)
-            {
-                int rgb = int.Parse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                return Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
-            }
-
-            if (s.Length == 8)
-            {
-                uint argb = uint.Parse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                return Color.FromArgb((int)((argb >> 24) & 0xFF), (int)((argb >> 16) & 0xFF), (int)((argb >> 8) & 0xFF), (int)(argb & 0xFF));
-            }
-        }
-        catch
-        {
-        }
-
-        return fallback;
+            fIcon = false,
+            xHotspot = sizePx / 2,
+            yHotspot = sizePx / 2,
+            hbmMask = hMask,
+            hbmColor = IntPtr.Zero, // hbmColor 为空 = 单色光标（XOR 0 = 黑）
+        };
+        IntPtr handle = CreateIconIndirect(ref info);
+        _ = DeleteObject(hMask);
+        return handle;
     }
 
-    private static Color ContrastEdge(Color fill)
-    {
-        // 自动对比描边：浅色指针配深描边，深色指针配白描边。
-        double lum = (0.299 * fill.R + 0.587 * fill.G + 0.114 * fill.B) / 255.0;
-        return lum > 0.55 ? Color.FromArgb(255, 40, 40, 40) : Color.FromArgb(255, 245, 245, 245);
-    }
-
-    private static int Px(int scalePercentToUse, float designUnits)
-    {
-        // 设计稿 32 单位见方，scalePercent 100 = 32px。
-        return Math.Max(1, (int)Math.Round(designUnits * scalePercentToUse / 100.0));
-    }
-
-    private static IntPtr BuildCursor(Bitmap bmp, float hotspotX, float hotspotY, int scalePercentToUse)
+    /// <summary>从位图构造带 alpha 的光标（热点按目标像素给）。</summary>
+    private static IntPtr BuildCursor(Bitmap bmp, float hotspotX, float hotspotY)
     {
         IntPtr hColor = IntPtr.Zero;
         IntPtr hMask = IntPtr.Zero;
@@ -451,8 +489,7 @@ internal static class PointerFx
                 hbmColor = hColor,
                 hbmMask = hMask,
             };
-            IntPtr handle = CreateIconIndirect(ref info);
-            return handle;
+            return CreateIconIndirect(ref info);
         }
         catch
         {
@@ -472,102 +509,99 @@ internal static class PointerFx
         }
     }
 
-    private static IntPtr RenderArrow(int scalePercentToUse, Color fill, Color edge)
+    private static void ReplaceCursor(int roleId, IntPtr hCursor)
     {
-        // 经典箭头轮廓（32 单位设计稿，tip 在原点，热点即 (0,0)）
-        PointF[] shape =
+        if (hCursor == IntPtr.Zero)
         {
-            new(0f, 0f),
-            new(0f, 21.5f),
-            new(5.8f, 16.6f),
-            new(8.6f, 23.6f),
-            new(11.6f, 22.4f),
-            new(8.8f, 15.5f),
-            new(14.6f, 15.5f),
-        };
-
-        int size = Px(scalePercentToUse, 32);
-        int pad = Math.Max(2, Px(scalePercentToUse, 1.4f));
-        int k = size - (pad * 2);
-
-        using Bitmap bmp = new(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            PointF[] pts = new PointF[shape.Length];
-            for (int i = 0; i < shape.Length; i++)
-            {
-                pts[i] = new PointF(pad + (shape[i].X / 24f * k), pad + (shape[i].Y / 24f * k));
-            }
-
-            using GraphicsPath path = new();
-            path.AddPolygon(pts);
-            using SolidBrush brush = new(fill);
-            g.FillPath(brush, path);
-            float penW = Math.Max(1.6f, k * 0.075f);
-            using Pen pen = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), penW);
-            pen.LineJoin = LineJoin.Round;
-            g.DrawPath(pen, path);
+            return;
         }
 
-        return BuildCursor(bmp, pad, pad, scalePercentToUse);
+        // SetSystemCursor 会接管并销毁传入的句柄，不需要（也不能）再 DestroyIcon。
+        _ = SetSystemCursor(hCursor, roleId);
     }
 
-    private static IntPtr RenderIBeam(int scalePercentToUse, Color fill, Color edge)
+    // 还原用角色表：注册表方案值名（缺省时用 Windows 自带光标文件兜底）。
+    // SPI_SETCURSORS 在本机（Win11 24H2）实测返回 False / 错误 998，完全不生效，
+    // 只能手动按注册表方案文件逐角色 LoadImage + SetSystemCursor。
+    // IBeam：aero 方案不带 ibeam 文件，内置资源无法从文件加载；libeam.cur 多帧
+    // 混色格式 LoadImage 后行为不可靠，改现绘单色黑工字（Windows 经典默认样式）。
+    private static readonly (int Role, string RegName, string FallbackFile)[] RestoreRoles =
     {
-        int size = Px(scalePercentToUse, 32);
-        float cx = size / 2f;
-        float half = size * 0.36f;   // 工字半宽
-        float barH = size * 0.10f;
+        (RoleId.Arrow, "Arrow", "aero_arrow.cur"),
+        (RoleId.IBeam, "IBeam", "libeam.cur"),
+        (RoleId.Hand, "Hand", "aero_link.cur"),
+        (RoleId.Wait, "Wait", "aero_busy.ani"),
+        (RoleId.AppStarting, "AppStarting", "aero_appstarting.ani"),
+        (RoleId.Crosshair, null, "cross_i.cur"),
+        (RoleId.No, "No", "aero_unavail.cur"),
+        (RoleId.NWPen, "NWPen", "aero_pen.cur"),
+        (RoleId.Help, "Help", "aero_helpsel.cur"),
+        (RoleId.Person, null, "aero_person.cur"),
+        (RoleId.Pin, null, "aero_pin.cur"),
+        (RoleId.UpArrow, "UpArrow", "aero_up.cur"),
+        (RoleId.SizeNS, "SizeNS", "aero_ns.cur"),
+        (RoleId.SizeWE, "SizeWE", "aero_ew.cur"),
+        (RoleId.SizeNWSE, "SizeNWSE", "aero_nwse.cur"),
+        (RoleId.SizeNESW, "SizeNESW", "aero_nesw.cur"),
+        (RoleId.SizeAll, "SizeAll", "aero_move.cur"),
+    };
 
-        using Bitmap bmp = new(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using SolidBrush brush = new(fill);
-            using Pen pen = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), Math.Max(1.4f, size * 0.055f));
-
-            // 上帽、下帽、中柱
-            g.FillRectangle(brush, cx - half, size * 0.06f, half * 2, barH);
-            g.DrawRectangle(pen, cx - half, size * 0.06f, half * 2, barH);
-            g.FillRectangle(brush, cx - half, size * 0.84f, half * 2, barH);
-            g.DrawRectangle(pen, cx - half, size * 0.84f, half * 2, barH);
-            float stem = Math.Max(2f, size * 0.10f);
-            g.FillRectangle(brush, cx - (stem / 2), size * 0.12f, stem, size * 0.76f);
-            g.DrawRectangle(pen, cx - (stem / 2), size * 0.12f, stem, size * 0.76f);
-        }
-
-        return BuildCursor(bmp, cx, size / 2f, scalePercentToUse);
+    private static void RestoreOriginals()
+    {
+        RestoreSchemeCursors(force: false);
     }
 
-    private static IntPtr RenderRing(int scalePercentToUse, Color fill, Color edge, bool hollow = false)
+    private static void RestoreSchemeCursors(bool force)
     {
-        // 忙碌态：圆环。hollow = 背景运行（AppStarting）：环 + 中心留白更像系统沙漏替代
-        int size = Px(scalePercentToUse, 32);
-        using Bitmap bmp = new(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
+        lock (gate)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float inset = size * 0.14f;
-            Rectangle rect = new((int)inset, (int)inset, (int)(size - (inset * 2)), (int)(size - (inset * 2)));
-            float ringW = Math.Max(2.5f, size * 0.14f);
-            using Pen pen = new(Color.FromArgb(fill.A, fill.R, fill.G, fill.B), ringW);
-            using Pen edgePen = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), Math.Max(1.2f, size * 0.045f));
-            if (hollow)
+            zoomState = 0;
+            if (!force && !systemCursorsReset)
             {
-                // 描边画在色环两侧：先粗描边再细色环
-                using Pen backPen = new(Color.FromArgb(edge.A, edge.R, edge.G, edge.B), ringW + (edgePen.Width * 2));
-                g.DrawEllipse(backPen, rect);
-                g.DrawEllipse(pen, rect);
+                return;
             }
-            else
-            {
-                g.DrawEllipse(pen, rect);
-                g.DrawEllipse(edgePen, rect);
-            }
-        }
 
-        return BuildCursor(bmp, size / 2f, size / 2f, scalePercentToUse);
+            // 不能用进程内 CopyIcon 的副本还原（DPI 虚拟化 32px，还回去缩成一半），
+            // 也不能用 SPI_SETCURSORS（本机失效）——按注册表方案文件 + 当前基准尺寸
+            // 重新加载，和系统启动时加载方案的效果一致
+            int restorePx = Math.Max(16, (int)(cursorBasePx * dpiScale));
+            string winCursors = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Cursors");
+            int restored = 0;
+            foreach ((int role, string regName, string fallbackFile) in RestoreRoles)
+            {
+                IntPtr handle;
+                if (role == RoleId.IBeam)
+                {
+                    handle = BuildClassicIBeam(restorePx);
+                }
+                else
+                {
+                    string path = regName != null ? GetRegistryCursorPath(regName) : null;
+                    path ??= Path.Combine(winCursors, fallbackFile);
+                    if (!File.Exists(path))
+                    {
+                        continue;
+                    }
+
+                    handle = LoadImage(IntPtr.Zero, path, IMAGE_CURSOR, restorePx, restorePx, LR_LOADFROMFILE);
+                }
+
+                if (handle == IntPtr.Zero)
+                {
+                    continue;
+                }
+
+                if (SetSystemCursor(handle, role))
+                {
+                    restored++;
+                }
+            }
+
+            Core.Logger.Log($"PointerFx: restored {restored}/{RestoreRoles.Length} roles from scheme files ({restorePx}px)");
+
+            systemCursorsReset = false;
+        }
     }
 
     // ---------- 晃动检测 ----------
@@ -742,10 +776,8 @@ internal static class PointerFx
             }
 
             zoomState = 1;
-            int s = BeautifyScale();
-            int boosted = Math.Min(MaxScale, (s * ShakeScaleBoost) / 100);
-            Core.Logger.Log($"PointerFx: shake detected -> zoom {s}% -> {boosted}%");
-            Apply(boosted);
+            Core.Logger.Log($"PointerFx: shake detected -> zoom {ShakeScaleBoost}%");
+            ApplyThemeZoom(ShakeScaleBoost);
         }
     }
 
@@ -759,9 +791,9 @@ internal static class PointerFx
             }
 
             zoomState = 0;
-            if (beautify)
+            if (theme != ThemeSystem)
             {
-                Apply(BeautifyScale());
+                ApplyTheme(theme);
             }
             else
             {
@@ -782,6 +814,7 @@ internal static class PointerFx
                 return;
             }
 
+            bool migrated = false;
             foreach (string line in File.ReadAllLines(path))
             {
                 int eq = line.IndexOf('=');
@@ -794,34 +827,39 @@ internal static class PointerFx
                 string val = line[(eq + 1)..].Trim();
                 switch (key)
                 {
+                    case "theme":
+                        if (int.TryParse(val, out int th))
+                        {
+                            theme = Math.Max(ThemeSystem, Math.Min(ThemeCount - 1, th));
+                        }
+
+                        break;
                     case "beautify":
-                        beautify = val == "1";
-                        break;
-                    case "scale":
-                        // 解析失败不要落回钳制值（会覆盖默认 150）：保持当前默认不动
-                        if (int.TryParse(val, out int s))
+                        // 旧版只有「美化开/关」一个开关：曾经开过的用户迁移到极简主题
+                        if (val == "1")
                         {
-                            scalePercent = Math.Max(BaseScale, Math.Min(300, s));
+                            theme = ThemeMinimal;
                         }
 
-                        break;
-                    case "color":
-                        colorHex = val;
-                        break;
-                    case "outline":
-                        outline = val != "0";
-                        break;
-                    case "style":
-                        if (int.TryParse(val, out int st))
-                        {
-                            style = Math.Max(0, Math.Min(StyleCount - 1, st));
-                        }
-
+                        migrated = true;
                         break;
                     case "shake":
                         shakeEnlarge = val == "1";
                         break;
+                    case "scale":
+                        if (int.TryParse(val, out int sc))
+                        {
+                            scalePercent = Math.Max(100, Math.Min(300, sc));
+                        }
+
+                        break;
                 }
+            }
+
+            if (migrated)
+            {
+                // 迁移后立刻按新格式落盘，下次启动不必再走旧键
+                Save();
             }
         }
         catch (Exception e)
@@ -836,11 +874,8 @@ internal static class PointerFx
         {
             string[] lines =
             {
-                $"beautify={(beautify ? 1 : 0)}",
+                $"theme={theme}",
                 $"scale={scalePercent}",
-                $"color={colorHex}",
-                $"outline={(outline ? 1 : 0)}",
-                $"style={style}",
                 $"shake={(shakeEnlarge ? 1 : 0)}",
             };
             File.WriteAllLines(Path.Combine(I18n.GetDirectory(), FileName), lines);
@@ -857,10 +892,23 @@ internal static class PointerFx
 
     private static class RoleId
     {
-        internal const int Arrow = 32512;      // OCR_NORMAL
-        internal const int IBeam = 32513;      // OCR_IBEAM
-        internal const int Wait = 32514;       // OCR_WAIT
+        internal const int Arrow = 32512;       // OCR_NORMAL
+        internal const int IBeam = 32513;       // OCR_IBEAM
+        internal const int Wait = 32514;        // OCR_WAIT
+        internal const int Crosshair = 32515;   // OCR_CROSS
+        internal const int UpArrow = 32516;     // OCR_UP
+        internal const int NWPen = 32631;       // OCR_NWPEN
+        internal const int SizeNWSE = 32642;    // OCR_SIZENWSE
+        internal const int SizeNESW = 32643;    // OCR_SIZENESW
+        internal const int SizeWE = 32644;      // OCR_SIZEWE
+        internal const int SizeNS = 32645;      // OCR_SIZENS
+        internal const int SizeAll = 32646;     // OCR_SIZEALL
+        internal const int No = 32648;          // OCR_NO
+        internal const int Hand = 32649;        // OCR_HAND
         internal const int AppStarting = 32650; // OCR_APPSTARTING
+        internal const int Help = 32651;        // OCR_HELP
+        internal const int Pin = 32671;         // OCR_PIN
+        internal const int Person = 32672;      // OCR_PERSON
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -869,6 +917,37 @@ internal static class PointerFx
         public int X;
         public int Y;
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT p);
+
+
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadCursorFromFile(string path);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImage(IntPtr hinst, string name, uint type, int cx, int cy, uint fuLoad);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyCursor(IntPtr hCursor);
+
+    private const uint IMAGE_CURSOR = 2;
+    private const uint LR_LOADFROMFILE = 0x0010;
+
+    [DllImport("user32.dll")]
+    private static extern bool SetSystemCursor(IntPtr hCursor, int id);
+
+    [DllImport("user32.dll")]
+    private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+
+
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateBitmap(int nWidth, int nHeight, uint nPlanes, uint nBitsPerPixel, byte[] lpBits);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CreateIconIndirect(ref ICONINFO info);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct ICONINFO
@@ -879,27 +958,6 @@ internal static class PointerFx
         public IntPtr hbmMask;
         public IntPtr hbmColor;
     }
-
-    [DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out POINT p);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr LoadCursor(IntPtr hInstance, IntPtr lpCursorName);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr CopyIcon(IntPtr hIcon);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetSystemCursor(IntPtr hCursor, int id);
-
-    [DllImport("user32.dll")]
-    private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr CreateIconIndirect(ref ICONINFO info);
-
-    [DllImport("gdi32.dll")]
-    private static extern IntPtr CreateBitmap(int nWidth, int nHeight, uint nPlanes, uint nBitsPerPixel, byte[] lpBits);
 
     [DllImport("gdi32.dll")]
     private static extern bool DeleteObject(IntPtr hObject);

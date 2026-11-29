@@ -156,8 +156,25 @@ internal class WebUiWindow : System.Windows.Forms.Form
                 "Microsoft", "PowerToys", "MouseWithoutBorders", "Webview2");
 
             // 禁 HTTP 缓存：虚拟主机的静态文件没有 Cache-Control 头，Chromium 会启发式
-            // 缓存 app.js，改完前端文件刷新仍拿旧代码（"改了没反应"的元凶之一）。
-            // 本地 UI 无需缓存，直接关掉。
+            // 缓存 app.js/PNG，改完前端文件刷新仍拿旧代码（"改了没反应"的元凶之一）。
+            // --disable-http-cache 参数实测对磁盘缓存不可靠，ClearBrowsingDataAsync 又
+            // 超出本机引用的 Core.dll 版本——直接在环境创建前删缓存目录（此时无文件锁）。
+            try
+            {
+                string cacheRoot = Path.Combine(userDataFolder, "EBWebView", "Default");
+                foreach (string sub in new[] { "Cache", "Code Cache", "GPUCache" })
+                {
+                    string dir = Path.Combine(cacheRoot, sub);
+                    if (Directory.Exists(dir))
+                    {
+                        Directory.Delete(dir, true);
+                    }
+                }
+            }
+            catch
+            {
+                // 删不掉（文件被占）就退回 --disable-http-cache 兜底
+            }
             CoreWebView2EnvironmentOptions options = new()
             {
                 AdditionalBrowserArguments = "--disable-http-cache",

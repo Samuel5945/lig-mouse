@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="minimal/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\AppStarting.ani;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/Arrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\Arrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/Crosshair.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\Crosshair.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/Hand.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\Hand.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/Help.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\Help.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/IBeam.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\IBeam.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/NWPen.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\NWPen.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/No.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\No.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/Person.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\Person.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/Pin.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\Pin.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/SizeAll.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\SizeAll.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/SizeNESW.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\SizeNESW.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/SizeNS.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\SizeNS.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/SizeNWSE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\SizeNWSE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/SizeWE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\SizeWE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/UpArrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\UpArrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="minimal/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\minimal\Wait.ani;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\AppStarting.ani;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/Arrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\Arrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/Crosshair.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\Crosshair.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/Hand.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\Hand.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/Help.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\Help.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/IBeam.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\IBeam.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/NWPen.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\NWPen.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/No.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\No.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/Person.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\Person.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/Pin.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\Pin.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/SizeAll.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\SizeAll.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/SizeNESW.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\SizeNESW.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/SizeNS.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\SizeNS.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/SizeNWSE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\SizeNWSE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/SizeWE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\SizeWE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/UpArrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\UpArrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="pixel/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\pixel\Wait.ani;System.Byte[], mscorlib</value>
+  </data>
+</root>

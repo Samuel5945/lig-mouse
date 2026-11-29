@@ -177,29 +177,23 @@ const DICT = {
   cadDesc: ["PowerToys 版未实现，此处不可用", "Not implemented in this build — disabled here"],
   // 指针页
   pointerH: ["指针", "Pointer"],
-  pointerSub: ["晃动放大 · 指针美化", "Shake to zoom · Pointer styling"],
+  pointerSub: ["指针主题 · 晃动放大", "Pointer theme · Shake to zoom"],
   shakeCard: ["晃动放大", "Shake to zoom"],
   shakeToggle: ["快速晃动时临时放大指针", "Enlarge the pointer briefly on a quick shake"],
   shakeDesc: ["在屏幕上快速左右甩动鼠标，指针会临时放大方便寻找，停下约 1 秒后自动还原；手机触控板上快速左右滑动同样有效。", "Shake the pointer quickly left and right on screen — it enlarges so you can spot it, then shrinks back about a second after you stop. Fast left-right swipes on the phone touchpad work the same."],
   shakeJudge: ["判定：快速原地左右甩动（摆幅大、速度快、来回往返）。缓慢平移或来回拖滑块不会触发。", "Trigger: fast in-place left-right shaking (wide, fast, back-and-forth). Slow panning or scrubbing won't trigger it."],
-  styleCard: ["指针美化", "Pointer styling"],
-  beautify: ["启用美化", "Enable styling"],
-  beautifyDesc: ["用自定义颜色和大小替换系统指针（箭头、文本、忙碌光标都生效）。关闭开关或退出无界鼠标会自动还原系统指针。", "Replace the system pointer with a custom color and size (arrow, text and busy cursors included). Turning it off or exiting Boundless Mouse restores the system cursors."],
-  styleLabel: ["样式", "Style"],
-  styleNames: [["经典", "Classic"], ["圆润", "Rounded"], ["准星", "Crosshair"], ["圆点", "Dot"], ["三角", "Triangle"]],
-  sizeLabel: ["尺寸", "Size"],
-  scaleNote: ["范围 100–300%；开启晃动放大时在此基础上再放大 2.2 倍", "Range 100–300%; shake zooms a further 2.2× on top"],
-  colorLabel: ["颜色", "Color"],
-  colorSystem: ["跟随系统", "System"],
-  reset: ["恢复默认", "Reset"],
-  outline: ["自动描边", "Contrast outline"],
-  outlineDesc: ["浅色配深边、深色配白边，任何壁纸都看得清", "Dark rim for light pointers, white rim for dark ones — visible on any wallpaper"],
+  themeCard: ["指针主题", "Pointer theme"],
+  themeDesc: ["整套替换系统指针：箭头、文本、调整、忙碌沙漏全部跟随所选风格；选「默认」或退出无界鼠标即还原系统指针。", "Replaces the whole system cursor set — arrow, text, resize and busy cursors follow the chosen style. Pick Default or exit the app to restore the system pointers."],
+  themeNames: [["默认", "Default"], ["极简", "Minimal"], ["像素", "Pixel"]],
+  themeSubs: [["系统原样", "System"], ["墨线 + 纸白", "Ink + paper"], ["32px 网格", "32px grid"]],
+  sizeLabel: ["指针大小", "Pointer size"],
+  scaleNote: ["100% 即与系统指针一样大，最大 300%；对「极简 / 像素」主题生效，「默认」始终跟随系统。", "100% matches the system pointer size, up to 300%; applies to Minimal / Pixel themes, Default always follows the system."],
   guideCard: ["使用引导", "Guide"],
   guideLines: [
     ["1. 打开上面的「快速晃动时临时放大指针」，在屏幕上快速左右甩动鼠标试试看。", "1. Turn on shake-to-zoom above, then shake the pointer quickly left and right on screen to try it."],
     ["2. 用手机控制电脑时，在触控板上快速左右滑动即可触发，不用满屏找指针。", "2. When controlling the PC from the phone, just swipe left and right quickly on the touchpad — no need to hunt for the pointer."],
-    ["3. 「指针美化」改动即时生效：先挑样式（经典/圆润/准星/圆点/三角），再选颜色和大小。", "3. Pointer styling applies instantly: pick a style (Classic/Rounded/Crosshair/Dot/Triangle), then a color and size."],
-    ["4. 关闭「启用美化」会立即还原系统指针，并暂停样式/颜色/尺寸的调整（需重新开启再调）；晃动放大不受影响。", "4. Turning styling off restores the system pointer at once and pauses style/color/size edits; shake-to-zoom keeps working."],
+    ["3. 「指针主题」点一下即时生效：默认 / 极简 / 像素，切换后鼠标移到别处看一眼即可。", "3. Pointer theme applies instantly: Default / Minimal / Pixel — just move the pointer somewhere to see it."],
+    ["4. 选「默认」会立刻还原系统指针；关闭程序时无论选哪套主题都会还原，不会留在系统里。", "4. Choosing Default restores the system pointers immediately; exiting the app always restores them too, so nothing is left behind."],
     ["5. 若程序异常退出导致指针没有还原，重新打开一次无界鼠标即可恢复。", "5. If the app exits abnormally and leaves a custom pointer behind, simply start Boundless Mouse once more to restore it."],
   ],
   // 关于页
@@ -317,6 +311,7 @@ function applyTheme() {
   if (t === "light" || t === "dark") { root.setAttribute("data-theme", t); }
   else { root.removeAttribute("data-theme"); }
 }
+
 
 /* ---------------- 静态文案与导航 ---------------- */
 
@@ -521,7 +516,7 @@ async function connectTarget() {
   refs.connectBtn.textContent = t(DICT.connecting);
   try {
     try {
-      await bridgeCall("connect", { target });
+      await bridgeCall("connect", { target, key: refs.keyInput.value });
       showFeedback(refs.targetFeedback, t(DICT.connectSent) + target + "。", "ok");
       refs.targetInput.value = "";
     } catch (ex) {
@@ -529,7 +524,7 @@ async function connectTarget() {
         const replaced = ex.detail.replaced || "";
         const text = t(DICT.layoutFull) + "\n" + ex.message;
         if (await confirmModal(text)) {
-          await bridgeCall("connect", { target, allowReplace: true });
+          await bridgeCall("connect", { target, allowReplace: true, key: refs.keyInput.value });
           showFeedback(refs.targetFeedback, t(DICT.connectSent) + target + "。", "ok");
           refs.targetInput.value = "";
         } else {
@@ -735,6 +730,19 @@ function syncAutoStartHint() {
 
 /* ---------------- 指针页 ---------------- */
 
+// 主题预览：整套 17 个角色渲染成一张预览条（build 时由光标文件生成，
+// 静态资源在 wwwroot/assets/，透明底，浏览器缩放展示）
+const THEME_PREVIEWS = [
+  "assets/theme-preview-system.png",
+  "assets/theme-preview-minimal.png",
+  "assets/theme-preview-pixel.png",
+];
+// WebView2 对静态资源走启发式缓存，更新 PNG 后 URL 不变会命中旧图——
+// 每次页面加载带一个 epoch 参数强制重新拉取（页面内保持一致，同图只拉一次）
+const ASSET_EPOCH = Date.now();
+function assetUrl(path) { return path + "?v=" + ASSET_EPOCH; }
+
+
 function buildPointerPage(page) {
   page.append(el("div", { class: "page-heading" },
     el("h1", { text: t(DICT.pointerH) }),
@@ -750,68 +758,48 @@ function buildPointerPage(page) {
   shakeCard.append(refs.shakeToggle.row, el("div", { class: "card-row", style: "font-size:12px;color:var(--muted)", text: t(DICT.shakeJudge) }));
   page.append(shakeCard);
 
-  // 指针美化卡
-  const styleCard = makeCard(DICT.styleCard);
-  refs.beautifyToggle = makeToggle(DICT.beautify, DICT.beautifyDesc, () => p.beautify, async (v) => {
-    state.pointer = await bridgeCall("pointer.set", { beautify: v });
-    syncPointerRows();
-  });
-  styleCard.append(refs.beautifyToggle.row);
+  // 指针主题卡
+  const themeCard = makeCard(DICT.themeCard);
+  themeCard.append(el("div", { class: "card-row", style: "font-size:12.5px;color:var(--text-2);line-height:1.6", text: t(DICT.themeDesc) }));
 
-  // 样式行
-  refs.styleSeg = el("div", { class: "segmented" });
-  DICT.styleNames.forEach((pair, i) => {
-    refs.styleSeg.append(el("button", { text: t(pair), onclick: () => setPointerStyle(i) }));
+  refs.themeCards = [];
+  const grid = el("div", { class: "theme-grid" });
+  THEME_PREVIEWS.forEach((src, i) => {
+    const card = el("button", { class: "theme-card" });
+    const img = el("img", { src: assetUrl(src), alt: t(DICT.themeNames[i]) });
+    card.append(
+      img,
+      el("div", { class: "theme-name", text: t(DICT.themeNames[i]) }),
+      el("div", { class: "theme-sub", text: t(DICT.themeSubs[i]) }));
+    card.addEventListener("click", async () => {
+      state.pointer = await bridgeCall("pointer.set", { theme: i });
+      syncPointerRows();
+    });
+    refs.themeCards.push(card);
+    grid.append(card);
   });
-  styleCard.append(el("div", { class: "card-row" }, el("div", { class: "field-label", text: t(DICT.styleLabel) }), refs.styleSeg));
+  themeCard.append(el("div", { class: "card-row" }, grid));
 
-  // 尺寸行
+  // 指针大小滑条（对极简/像素主题生效；默认主题跟随系统尺寸）
   refs.scaleRange = el("input", { type: "range", min: "100", max: "300", step: "10" });
+  refs.scaleValue = el("div", { class: "field-label", style: "min-width:44px;text-align:right", text: "" });
   refs.scaleRange.addEventListener("input", () => {
     refs.scaleValue.textContent = refs.scaleRange.value + "%";
   });
   refs.scaleRange.addEventListener("change", async () => {
-    state.pointer = await bridgeCall("pointer.set", { scalePercent: Number(refs.scaleRange.value) });
-    syncPointerRows();
+    try {
+      state.pointer = await bridgeCall("pointer.set", { scale: Number(refs.scaleRange.value) });
+    } catch (ex) {
+      showFeedback(refs.optionsFeedback, ex.message, "err");
+    }
   });
-  refs.scaleValue = el("div", { class: "scale-value" });
-  styleCard.append(el("div", { class: "scale-row" },
-    el("div", { class: "field-label", text: t(DICT.sizeLabel) }),
-    refs.scaleRange,
-    refs.scaleValue,
-    el("div", { style: "font-size:12px;color:var(--muted)", text: t(DICT.scaleNote) })));
-
-  // 颜色行
-  refs.swatches = el("div", { class: "swatches" });
-  const presets = ["", "#FFFFFF", "#1B1B1B", "#F44336", "#FF9800", "#FFEB3B", "#4CAF50", "#2196F3", "#9C27B0", "#FF4081"];
-  presets.forEach((hex) => {
-    const btn = el("button", { class: "swatch" + (hex === "" ? " system" : ""), style: hex ? "background:" + hex : "" });
-    btn.title = hex === "" ? t(DICT.colorSystem) : hex;
-    btn.addEventListener("click", async () => {
-      state.pointer = await bridgeCall("pointer.set", { colorHex: hex });
-      syncPointerRows();
-    });
-    btn.dataset.hex = hex;
-    refs.swatches.append(btn);
-  });
-  styleCard.append(el("div", { class: "card-row" }, el("div", { class: "field-label", text: t(DICT.colorLabel) }), refs.swatches));
-
-  // 描边行
-  refs.outlineToggle = makeToggle(DICT.outline, DICT.outlineDesc, () => p.outline, async (v) => {
-    state.pointer = await bridgeCall("pointer.set", { outline: v });
-  });
-  styleCard.append(refs.outlineToggle.row);
-
-  // 恢复默认
-  styleCard.append(el("div", { class: "card-row" }, el("button", {
-    class: "btn small",
-    text: t(DICT.reset),
-    onclick: async () => {
-      state.pointer = await bridgeCall("pointer.set", { reset: true });
-      syncPointerRows();
-    },
-  })));
-  page.append(styleCard);
+  themeCard.append(
+    el("div", { class: "card-row" },
+      el("div", { class: "field-label", text: t(DICT.sizeLabel) }),
+      refs.scaleRange,
+      refs.scaleValue),
+    el("div", { class: "card-row", style: "font-size:12px;color:var(--muted)", text: t(DICT.scaleNote) }));
+  page.append(themeCard);
 
   // 引导卡
   const guideCard = makeCard(DICT.guideCard);
@@ -823,28 +811,14 @@ function buildPointerPage(page) {
   syncPointerRows();
 }
 
-async function setPointerStyle(index) {
-  state.pointer = await bridgeCall("pointer.set", { style: index });
-  syncPointerRows();
-}
-
 function syncPointerRows() {
   const p = state.pointer;
   refs.shakeToggle.set(p.shakeEnlarge);
-  refs.beautifyToggle.set(p.beautify);
-  refs.outlineToggle.set(p.outline);
-  refs.styleSeg.childNodes.forEach((btn, i) => btn.classList.toggle("active", i === p.style));
-  refs.scaleRange.value = String(p.scalePercent);
-  refs.scaleValue.textContent = p.scalePercent + "%";
-  refs.swatches.childNodes.forEach((btn) => {
-    btn.classList.toggle("selected", String(btn.dataset.hex).toLowerCase() === String(p.colorHex || "").toLowerCase());
-  });
-  // 关闭美化时样式/颜色/尺寸/描边不可调（与旧界面一致），晃动放大不受影响。
-  const enabled = p.beautify;
-  refs.styleSeg.childNodes.forEach((btn) => { btn.disabled = !enabled; });
-  refs.scaleRange.disabled = !enabled;
-  refs.swatches.childNodes.forEach((btn) => { btn.disabled = !enabled; });
-  refs.outlineToggle.setEnabled(enabled);
+  refs.themeCards.forEach((card, i) => card.classList.toggle("active", i === p.theme));
+  if (refs.scaleRange) {
+    refs.scaleRange.value = p.scale || 100;
+    refs.scaleValue.textContent = (p.scale || 100) + "%";
+  }
 }
 
 /* ---------------- 关于页 ---------------- */

@@ -481,3 +481,18 @@ input { font: inherit; }
   .nav-label, .brand #brandName, .version { display: none; }
   .nav-item { justify-content: center; padding: 10px 6px; }
 }
+
+/* ---------------- 指针主题卡 ---------------- */
+.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.theme-card {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 12px 8px 10px; background: var(--card); color: var(--text);
+  border: 1px solid var(--input-border); border-radius: 10px;
+  font: inherit; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.theme-card:hover { border-color: var(--accent); }
+.theme-card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* 主题预览条：整套 17 角色一张图（透明底），横向铺满卡片 */
+.theme-card img { width: 100%; height: auto; display: block; }
+.theme-card .theme-name { font-size: 13px; font-weight: 600; }
+.theme-card .theme-sub { font-size: 11px; color: var(--text-2); }
