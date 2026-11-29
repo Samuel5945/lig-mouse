@@ -32,7 +32,7 @@ Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 # (missing for Crosshair/Person/Pin -> Windows ships standalone files instead)
 $order = @(
     @{ n = 'Arrow.cur';        reg = 'Arrow';      fb = 'aero_arrow.cur' },
-    @{ n = 'IBeam.cur';        reg = 'IBeam';      fb = 'libeam.cur' }  # Win11 白色工字原生款,
+    @{ n = 'IBeam.cur';        reg = 'IBeam';      fb = 'beam_r.cur' }  # aero 方案无 IBeam 值，系统落到 beam_r
     @{ n = 'Hand.cur';         reg = 'Hand';       fb = 'aero_link.cur' },
     @{ n = 'Wait.ani';         reg = 'Wait';       fb = 'aero_busy.ani' },
     @{ n = 'AppStarting.ani';  reg = 'AppStarting'; fb = 'aero_appstarting.ani' },
@@ -106,15 +106,10 @@ foreach ($slug in @('minimal', 'pixel')) {
 }
 
 # system strip: registry scheme files (never the live slot - it may be replaced).
-# EXCEPTION - IBeam: Windows has no black ibeam file (libeam.cur is white), the
-# default is a built-in resource -> draw the classic serif I-beam instead: black
-# for the light page (theme-preview-system.png), white for dark (…-dark.png).
+# IBeam 不是例外：aero 方案没有 IBeam 值，系统自己落到 Windows\Cursors\beam_r.cur
+# （1bpp 原生工字，1px 黑杆 + 白边），和 cross_i.cur 一样能直接画进透明条。
 $paths = @()
 foreach ($e in $order) {
-    if ($e.n -eq 'IBeam.cur') {
-        $paths += 'DRAW:IBEAM'
-        continue
-    }
     $paths += (Get-SchemeFile $e)
 }
 Draw-Strip $paths (Join-Path $outDir 'theme-preview-system.png') ([System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic)

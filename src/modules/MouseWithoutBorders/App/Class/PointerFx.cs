@@ -414,58 +414,24 @@ internal static class PointerFx
         return LoadImage(IntPtr.Zero, path, IMAGE_CURSOR, sizePx, sizePx, LR_LOADFROMFILE);
     }
 
-    /// <summary>现绘一枚经典纯黑衬线工字（Windows 默认 IBeam 样式，32 设计稿）。
-    /// 用经典单色 AND/XOR 光标实现——32bpp alpha 路线的 GetHbitmap 会把透明区
-    /// 写成不透明（黑色方块），libeam.cur 多帧混色格式 LoadImage 后行为也不可靠
-    /// （实测 64 帧加载后渲染全透明），单色 AND/XOR 是唯一稳定路线。</summary>
-    private static IntPtr BuildClassicIBeam(int sizePx)
+    /// <summary>系统是否左右手互换——决定 IBeam 兜底用 beam_l.cur 还是 beam_r.cur
+    /// （系统自己也是这么选的：aero 方案没有 IBeam 值时按这个值挑一边）。</summary>
+    private static bool LeftHandedMouse
     {
-        int rowBytes = ((sizePx + 15) / 16) * 2;
-        byte[] bits = new byte[rowBytes * sizePx * 2]; // AND(上) + XOR(下) 双高
-        Array.Fill(bits, (byte)0xFF, 0, rowBytes * sizePx);          // AND: 全透明
-        Array.Fill(bits, (byte)0x00, rowBytes * sizePx, rowBytes * sizePx); // XOR: 全 0
-        // 注意 XOR 必须全 0：透明区 = AND=1+XOR=0（屏幕不变），XOR=1 会反色
-
-        float u = sizePx / 32f;
-        void FillRect(double rx, double ry, double rw, double rh)
+        get
         {
-            int rx0 = Math.Max(0, (int)Math.Round(rx * u));
-            int ry0 = Math.Max(0, (int)Math.Round(ry * u));
-            int rw0 = Math.Max(1, (int)Math.Round(rw * u));
-            int rh0 = Math.Max(1, (int)Math.Round(rh * u));
-            for (int yy = ry0; yy < ry0 + rh0 && yy < sizePx; yy++)
+            try
             {
-                for (int xx = rx0; xx < rx0 + rw0 && xx < sizePx; xx++)
-                {
-                    byte m = (byte)(0x80 >> (xx & 7));
-                    bits[yy * rowBytes + (xx >> 3)] &= (byte)~m; // AND: 工字区不透明（XOR 已 0 = 黑）
-                }
+                using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser
+                    .OpenSubKey(@"Control Panel\Mouse");
+                object value = key?.GetValue("SwapMouseButtons");
+                return value != null && value.ToString().Trim() == "1";
+            }
+            catch
+            {
+                return false;
             }
         }
-
-        // glyph 高 20/32 居中（系统默认 IBeam 比例；预览条是 2 倍放大示意，
-        // 两者几何基准不同，勿互相同步）
-        FillRect(12, 5, 8, 1);       // 顶衬线
-        FillRect(15.25, 5, 1.5, 21); // 竖杆
-        FillRect(12, 25, 8, 1);      // 底衬线
-
-        IntPtr hMask = CreateBitmap(sizePx, sizePx * 2, 1, 1, bits);
-        if (hMask == IntPtr.Zero)
-        {
-            return IntPtr.Zero;
-        }
-
-        ICONINFO info = new()
-        {
-            fIcon = false,
-            xHotspot = sizePx / 2,
-            yHotspot = sizePx / 2,
-            hbmMask = hMask,
-            hbmColor = IntPtr.Zero, // hbmColor 为空 = 单色光标（XOR 0 = 黑）
-        };
-        IntPtr handle = CreateIconIndirect(ref info);
-        _ = DeleteObject(hMask);
-        return handle;
     }
 
     /// <summary>从位图构造带 alpha 的光标（热点按目标像素给）。</summary>
@@ -523,12 +489,13 @@ internal static class PointerFx
     // 还原用角色表：注册表方案值名（缺省时用 Windows 自带光标文件兜底）。
     // SPI_SETCURSORS 在本机（Win11 24H2）实测返回 False / 错误 998，完全不生效，
     // 只能手动按注册表方案文件逐角色 LoadImage + SetSystemCursor。
-    // IBeam：aero 方案不带 ibeam 文件，内置资源无法从文件加载；libeam.cur 多帧
-    // 混色格式 LoadImage 后行为不可靠，改现绘单色黑工字（Windows 经典默认样式）。
+    // IBeam：aero 方案的注册表里没有 IBeam 值，系统自己落到 Windows\Cursors\beam_r.cur
+    // （右手）/ beam_l.cur（左手）。这两个是系统原生单色光标——1px 黑杆 + 两侧白边靠
+    // XOR 掩码画出来，深色背景下照样看得见。兜底文件为空 = 在循环里按左右手补。
     private static readonly (int Role, string RegName, string FallbackFile)[] RestoreRoles =
     {
         (RoleId.Arrow, "Arrow", "aero_arrow.cur"),
-        (RoleId.IBeam, "IBeam", "libeam.cur"),
+        (RoleId.IBeam, "IBeam", null),
         (RoleId.Hand, "Hand", "aero_link.cur"),
         (RoleId.Wait, "Wait", "aero_busy.ani"),
         (RoleId.AppStarting, "AppStarting", "aero_appstarting.ani"),
@@ -570,23 +537,20 @@ internal static class PointerFx
             int restored = 0;
             foreach ((int role, string regName, string fallbackFile) in RestoreRoles)
             {
-                IntPtr handle;
-                if (role == RoleId.IBeam)
+                string path = regName != null ? GetRegistryCursorPath(regName) : null;
+                if (path == null)
                 {
-                    handle = BuildClassicIBeam(restorePx);
-                }
-                else
-                {
-                    string path = regName != null ? GetRegistryCursorPath(regName) : null;
-                    path ??= Path.Combine(winCursors, fallbackFile);
-                    if (!File.Exists(path))
-                    {
-                        continue;
-                    }
-
-                    handle = LoadImage(IntPtr.Zero, path, IMAGE_CURSOR, restorePx, restorePx, LR_LOADFROMFILE);
+                    // IBeam 在 aero 方案里没有注册表值，系统默认用 beam_r / beam_l
+                    string fallback = fallbackFile ?? (LeftHandedMouse ? "beam_l.cur" : "beam_r.cur");
+                    path = Path.Combine(winCursors, fallback);
                 }
 
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                IntPtr handle = LoadImage(IntPtr.Zero, path, IMAGE_CURSOR, restorePx, restorePx, LR_LOADFROMFILE);
                 if (handle == IntPtr.Zero)
                 {
                     continue;
