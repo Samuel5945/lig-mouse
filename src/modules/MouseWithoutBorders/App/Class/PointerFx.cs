@@ -5,9 +5,11 @@
 // <summary>
 //     指针特效：晃动放大 + 指针美化。
 //     - 晃动放大：后台线程 15ms 轮询 GetCursorPos，检测短时间内 X 方向的连续往返
-//       （方向翻转 ≥3 次、每次摆幅 ≥ MinSwingPx），命中后把系统指针临时放大
-//       （SetSystemCursor），停下约 1.2 秒自动还原。手机触控板快速左右滑动同样
-//       触发（注入的 SendInput 移动同样会体现在 GetCursorPos 里）。
+//       （方向翻转 ≥3 次；每摆累计幅度 ≥100px 且平均速度 ≥0.7px/ms；整条链净位移
+//       ≤位移总量的 40% 或 ≤80px——原地快速晃动才会命中，缓慢平移/来回拖滑块不算），
+//       命中后把系统指针临时放大（SetSystemCursor），停下约 1.2 秒自动还原。
+//       手机触控板快速左右滑动同样触发（注入的 SendInput 移动同样会体现在
+//       GetCursorPos 里）。
 //     - 指针美化：按「缩放百分比 + 主题色 + 描边」渲染箭头/工字/忙碌三种形状，
 //       替换系统光标（OCR_NORMAL/OCR_IBEAM/OCR_WAIT/OCR_APPSTARTING）。
 //     - 替换前用 CopyIcon 保存系统原光标，退出时按原样还原；哪怕进程异常退出，
@@ -573,9 +575,12 @@ internal static class PointerFx
     private static Thread shakeThread;
     private static volatile bool shakeWatcherRunning;
     private const int PollIntervalMs = 15;
-    private const int WindowMs = 550;          // 判定窗口
+    private const int WindowMs = 500;          // 两次翻转的最长间隔
     private const int MinFlips = 3;            // X 方向翻转次数阈值（3 次 = 两轮往返）
-    private const int MinSwingPx = 42;         // 每次有效摆动的最小幅度
+    private const int MinSwingPx = 100;        // 每次有效摆动的最小累计幅度（普通移动到不了）
+    private const int MinSwingSpeedX10 = 7;    // 每次有效摆动的最小平均速度（0.7 px/ms，慢速平移过不了）
+    private const int MaxNetRatioX10 = 4;      // 整条链的净位移占位移总量上限（40%：原地晃动应≈0）
+    private const int MinChainNet = 80;        // 净位移绝对豁免（px），与占比任一满足即可
     private const int IdleRestoreMs = 1200;    // 停止晃动后多久还原
 
     private static void StartShakeWatcher()
@@ -623,7 +628,10 @@ internal static class PointerFx
         int dir = 0;            // 上一段有效位移的方向：-1 / +1
         int swings = 0;         // 窗口内的翻转次数
         int swingAccum = 0;     // 当前方向的累计位移
+        long swingStart = Environment.TickCount;   // 当前方向段的起点（算摆速用）
         long lastFlipTime = Environment.TickCount;
+        long chainNet = 0;      // 合格链条内带符号位移和：真晃动原地往返，应≈0
+        long chainTotal = 0;    // 合格链条内位移总量
 
         while (shakeWatcherRunning)
         {
@@ -640,22 +648,43 @@ internal static class PointerFx
                     if (Math.Abs(dx) >= 3)
                     {
                         int d = Math.Sign(dx);
+                        chainNet += dx;
+                        chainTotal += Math.Abs(dx);
+
                         if (dir != 0 && d != dir)
                         {
+                            long dur = now - swingStart;
+
                             // 每次翻转都要刷新 lastFlipTime：若只在「合格」时刷新，
                             // 第一次翻转（距启动必然超过窗口期）判不合格后，
                             // lastFlipTime 永远陈旧，后续翻转也永远判不合格——死锁在 0。
-                            if (now - lastFlipTime <= WindowMs && swingAccum >= MinSwingPx)
+                            bool qualifies = now - lastFlipTime <= WindowMs
+                                && swingAccum >= MinSwingPx
+                                && dur > 0
+                                && swingAccum * 10L >= (long)MinSwingSpeedX10 * dur;
+                            if (qualifies)
                             {
                                 swings++;
                             }
                             else
                             {
-                                swings = 0; // 距上次翻转太久或这摆太小：链条断，重新计
+                                swings = 0; // 距上次翻转太久、这摆太小/太慢：链条断，重新计
+                            }
+
+                            if (swings == 1)
+                            {
+                                // 合格链条的起点：净位移/总量从这里重新累计。
+                                chainNet = 0;
+                                chainTotal = 0;
                             }
 
                             lastFlipTime = now;
                             swingAccum = 0;
+                            swingStart = now;
+                        }
+                        else if (dir == 0)
+                        {
+                            swingStart = now;
                         }
 
                         dir = d;
@@ -666,7 +695,19 @@ internal static class PointerFx
                         // 正在放大），本地副本会与全局失步——放大凭空丢失且不再恢复。
                         if (zoomState == 0 && swings >= MinFlips)
                         {
-                            EnterZoom();
+                            // 原地晃动的净位移应接近 0；水平长距离平移（来回拖滚动条、
+                            // 划重点）即使够快够远、翻转也够多，净位移占比很大 → 不触发。
+                            long net = Math.Abs(chainNet);
+                            if (net * 10 <= chainTotal * MaxNetRatioX10 || net <= MinChainNet)
+                            {
+                                EnterZoom();
+                            }
+                            else
+                            {
+                                swings = 0;
+                                chainNet = 0;
+                                chainTotal = 0;
+                            }
                         }
                     }
 
