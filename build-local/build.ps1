@@ -44,8 +44,10 @@ Copy-Item (Join-Path $appDir '*') $toolRun -Recurse -Force
     "@$(Join-Path $PSScriptRoot 'ResourceGen\refs.rsp')" `
     (Join-Path $PSScriptRoot 'ResourceGen\Program.cs')
 if ($LASTEXITCODE -ne 0) { throw 'ResourceGen compile failed.' }
-& (Join-Path $toolRun 'PowerToys.MouseWithoutBorders.exe')
-if ($LASTEXITCODE -ne 0) { throw 'ResourceGen run failed.' }
+# ResourceGen is compiled as a winexe: PowerShell launches GUI exes async, so
+# wait explicitly or csc later races it on the freshly written .resources files.
+$genProc = Start-Process -FilePath (Join-Path $toolRun 'PowerToys.MouseWithoutBorders.exe') -Wait -PassThru
+if ($genProc.ExitCode -ne 0) { throw 'ResourceGen run failed.' }
 
 # 3. turn the generated .resources into -res: lines
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'mkresrsp.ps1')
