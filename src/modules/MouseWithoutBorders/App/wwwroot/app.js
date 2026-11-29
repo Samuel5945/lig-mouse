@@ -320,8 +320,16 @@ function applyStaticTexts() {
   // 语言按钮与旧界面一致：显示「点击后切到的语言」，点了立即生效。
   document.getElementById("langBtn").textContent = en ? "中文" : "EN";
   const labels = document.querySelectorAll("#navGroup .nav-item .nav-label");
-  DICT.nav.forEach((pair, i) => { if (labels[i]) { labels[i].textContent = t(pair); } });
-  document.getElementById("legacyBtn").querySelector(".nav-label").textContent = t(DICT.advanced);
+  DICT.nav.forEach((pair, i) => {
+    if (!labels[i]) { return; }
+    const text = t(pair);
+    labels[i].textContent = text;
+    // 窄窗口只留图标，标签文字挂到 title 上兜底
+    labels[i].closest(".nav-item").title = text;
+  });
+  const advLabel = document.getElementById("legacyBtn").querySelector(".nav-label");
+  advLabel.textContent = t(DICT.advanced);
+  advLabel.closest(".nav-item").title = t(DICT.advanced);
   document.getElementById("versionLabel").textContent = state.version;
   document.title = t(DICT.brand);
 }

@@ -19,8 +19,9 @@
   --danger: light-dark(#e5484d, #ff6369);
   --sidebar: light-dark(#f7f8fb, #171b24);
   --sidebar-text: light-dark(#5b687e, #aeb8ca);
-  --sidebar-active: light-dark(rgba(79, 110, 247, 0.10), rgba(255, 255, 255, 0.10));
-  --sidebar-active-text: light-dark(#4f6ef7, #ffffff);
+  --sidebar-hover: light-dark(rgba(15, 23, 42, 0.05), rgba(255, 255, 255, 0.06));
+  --sidebar-active: light-dark(rgba(79, 110, 247, 0.12), rgba(109, 135, 255, 0.17));
+  --sidebar-active-text: light-dark(#3d59e8, #ffffff);
   --sidebar-border: light-dark(rgba(15, 23, 42, 0.06), rgba(255, 255, 255, 0.08));
   --titlebar: light-dark(#ffffff, #171b24);
   --titlebar-border: light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.08));
@@ -132,37 +133,92 @@ input { font: inherit; }
   padding: 12px 10px;
 }
 
-.nav-group { display: flex; flex-direction: column; gap: 4px; }
+.nav-group { display: flex; flex-direction: column; gap: 3px; }
 
+/* 图标统一成 17px 线性 SVG（currentColor 描边）：Unicode 字形在不同字体里
+   基线/字重差太多，🔗 还会掉进彩色 emoji 字体，跟其余图标不成套。 */
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  height: 36px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
-  color: inherit;
+  color: var(--sidebar-text);
   text-align: left;
   cursor: pointer;
   font-size: 13.5px;
+  line-height: 1;
+  transition: background 0.13s ease, color 0.13s ease;
 }
 
-.nav-item:hover { background: var(--sidebar-active); }
-.nav-item.active { background: var(--sidebar-active); color: var(--sidebar-active-text); font-weight: 600; }
-.nav-item.subtle { opacity: 0.75; font-size: 12.5px; }
-.nav-ico { width: 20px; text-align: center; flex: none; }
+.nav-ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  opacity: 0.9;
+  transition: opacity 0.13s ease;
+}
+
+.nav-ico svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-item:hover { background: var(--sidebar-hover); color: var(--text); }
+.nav-item:hover .nav-ico { opacity: 1; }
+
+.nav-item.active {
+  background: var(--sidebar-active);
+  color: var(--sidebar-active-text);
+  font-weight: 600;
+}
+
+.nav-item.active .nav-ico { opacity: 1; }
+
+/* 选中态左侧的强调条：比整块灰底更明确，也不依赖背景色深浅 */
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+
+.nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.nav-item.subtle { font-size: 12.5px; color: var(--muted); }
+.nav-item.subtle:hover { color: var(--text); }
+.nav-item.subtle .nav-ico svg { width: 16px; height: 16px; }
 
 .nav-bottom {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sidebar-border);
 }
 
 .version {
-  padding: 4px 12px;
+  padding: 4px 11px 2px;
   font-size: 11px;
-  opacity: 0.55;
+  letter-spacing: 0.01em;
+  opacity: 0.5;
   word-break: break-all;
 }
 
@@ -479,7 +535,9 @@ input { font: inherit; }
 @media (max-width: 760px) {
   #shell { grid-template-columns: 64px 1fr; }
   .nav-label, .brand #brandName, .version { display: none; }
-  .nav-item { justify-content: center; padding: 10px 6px; }
+  .nav-item { justify-content: center; padding: 0 6px; }
+  .nav-item.active::before { display: none; }
+  .nav-bottom { border-top: 0; padding-top: 0; }
 }
 
 /* ---------------- 指针主题卡 ---------------- */
