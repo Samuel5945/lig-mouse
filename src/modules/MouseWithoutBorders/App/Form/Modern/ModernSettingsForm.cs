@@ -90,10 +90,25 @@ namespace MouseWithoutBorders
         private SegmentedControl layoutSegment;
         private TextBox keyBox;
         private TextBox targetBox;
+        private Label keyFeedback;
+        private Label targetFeedback;
         private Label connectionState;
         private FlatButton keyRevealButton;
+        private FlatButton connectButton;
+        private string pendingTarget = string.Empty;
+        private DateTime pendingUntil;
         private FlatButton sidebarAdvanced;
         private Label sidebarVersion;
+
+        // 指针页控件引用（美化开关切换时统一启停）
+        private SegmentedControl pointerStyleSelector;
+        private FlatButton pointerScaleDown;
+        private FlatButton pointerScaleUp;
+        private Label pointerScaleValue;
+        private ToggleSwitch pointerOutlineToggle;
+        private FlatButton pointerResetButton;
+        private readonly List<ColorSwatch> pointerSwatches = new List<ColorSwatch>();
+        private readonly ToolTip pointerTips = new ToolTip();
 
         internal static void ShowSingleton()
         {
@@ -490,9 +505,13 @@ namespace MouseWithoutBorders
 
                     // 顺次下推：前一张卡片变高后，后面的卡片跟着下移，保持原设计间距。
                     int top = card.Top;
-                    if (previousBottom > 0 && top < previousBottom)
+                    if (previousBottom > 0)
                     {
-                        top = previousBottom + (int)Math.Round(14 * uiScale);
+                        int minimumTop = previousBottom + (int)Math.Round(14 * uiScale);
+                        if (top < minimumTop)
+                        {
+                            top = minimumTop;
+                        }
                     }
 
                     card.SetBounds(left, top, width, height);
@@ -521,17 +540,30 @@ namespace MouseWithoutBorders
 
                     if (rightButtons.Count > 0)
                     {
-                        // 按创建顺序（即设计里的从左到右）排，不能按当前 Left：
-                        // ScaleTree 已经改过 Left，用它排序会把顺序打乱。
-                        rightButtons.Sort((a, b) => a.TabIndex.CompareTo(b.TabIndex));
-                        int cursor = width - Scaled(20);
-                        for (int i = rightButtons.Count - 1; i >= 0; i--)
+                        // 不同行的按钮分组对齐，避免「复制机器名」和「安全码」按钮被排到同一行。
+                        foreach (IGrouping<int, FlatButton> row in rightButtons.GroupBy(b => b.Top))
                         {
-                            FlatButton button = rightButtons[i];
-                            cursor -= button.Width;
-                            button.Left = Math.Max(Scaled(120), cursor);
-                            cursor -= Scaled(8);
+                            List<FlatButton> rowButtons = row.OrderBy(b => b.TabIndex).ToList();
+                            int cursor = width - Scaled(20);
+                            for (int i = rowButtons.Count - 1; i >= 0; i--)
+                            {
+                                FlatButton button = rowButtons[i];
+                                cursor -= button.Width;
+                                button.Left = Math.Max(Scaled(120), cursor);
+                                cursor -= Scaled(8);
+                            }
                         }
+                    }
+
+                    // 输入框跟随按钮组伸缩，滚动条出现或窗口变窄时也不重叠、不裁切。
+                    if (keyBox != null && keyBox.Parent == card && keyRevealButton != null)
+                    {
+                        keyBox.Width = Math.Max(Scaled(140), keyRevealButton.Left - keyBox.Left - Scaled(12));
+                    }
+
+                    if (targetBox != null && targetBox.Parent == card && connectButton != null)
+                    {
+                        targetBox.Width = Math.Max(Scaled(160), connectButton.Left - targetBox.Left - Scaled(12));
                     }
                 }
 
@@ -826,7 +858,7 @@ namespace MouseWithoutBorders
                 }
             };
 
-            string[] captions = new[] { I18n.T("连接与配对", "Connection"), I18n.T("屏幕布局", "Screen Layout"), I18n.T("选项", "Options"), I18n.T("关于", "About") };
+            string[] captions = new[] { I18n.T("连接与配对", "Connection"), I18n.T("屏幕布局", "Screen Layout"), I18n.T("选项", "Options"), I18n.T("指针", "Pointer"), I18n.T("关于", "About") };
             for (int i = 0; i < captions.Length; i++)
             {
                 NavItem item = new NavItem
@@ -912,7 +944,7 @@ namespace MouseWithoutBorders
 
         private void BuildPages()
         {
-            string[] captions = new[] { I18n.T("连接与配对", "Connection"), I18n.T("屏幕布局", "Screen Layout"), I18n.T("选项", "Options"), I18n.T("关于", "About") };
+            string[] captions = new[] { I18n.T("连接与配对", "Connection"), I18n.T("屏幕布局", "Screen Layout"), I18n.T("选项", "Options"), I18n.T("指针", "Pointer"), I18n.T("关于", "About") };
             for (int i = 0; i < captions.Length; i++)
             {
                 Panel page = new Panel
@@ -929,7 +961,8 @@ namespace MouseWithoutBorders
             BuildConnectPage(pages[0]);
             BuildLayoutPage(pages[1]);
             BuildOptionsPage(pages[2]);
-            BuildAboutPage(pages[3]);
+            BuildPointerPage(pages[3]);
+            BuildAboutPage(pages[4]);
         }
 
         private Label AddHeading(Control parent, string title, string subtitle)
@@ -1013,11 +1046,248 @@ namespace MouseWithoutBorders
             return card;
         }
 
+        private RoundedCard AddStepCard(Control parent, int y, int height, int step, string title, string description)
+        {
+            RoundedCard card = AddCard(parent, 0, y, 704, height, title, description);
+            foreach (Label label in card.Controls.OfType<Label>())
+            {
+                if ((label.Tag as string) == "cardDesc")
+                {
+                    label.Location = new Point(58, 45);
+                    label.MaximumSize = new Size(704 - 78, 0);
+                }
+                else
+                {
+                    label.Location = new Point(58, 18);
+                }
+            }
+
+            card.Controls.Add(new StepBadge
+            {
+                Number = step,
+                Location = new Point(20, 15),
+            });
+            return card;
+        }
+
         // 卡片在重建布局时的原始设计尺寸，用来按当前实际宽度重算文字换行与卡片高度。
         private sealed class CardLayout
         {
             internal int DesignWidth;
             internal int DesignHeight;
+        }
+
+        // ---------- 指针页 ----------
+
+        private void BuildPointerPage(Panel page)
+        {
+            _ = AddHeading(page, I18n.T("指针", "Pointer"), I18n.T("晃动放大 · 指针美化", "Shake to zoom · Pointer styling"));
+
+            // 卡片 1：晃动放大（含引导）
+            RoundedCard shakeCard = AddCard(page, 0, 66, 704, 140, I18n.T("晃动放大", "Shake to zoom"), null);
+            _ = AddToggle(
+                shakeCard,
+                44,
+                I18n.T("快速晃动时临时放大指针", "Enlarge the pointer briefly on a quick shake"),
+                I18n.T("在屏幕上快速左右甩动鼠标，指针会临时放大方便寻找，停下约 1 秒后自动还原；手机触控板上快速左右滑动同样有效。",
+                       "Shake the pointer quickly left and right on screen — it enlarges so you can spot it, then shrinks back about a second after you stop. Fast left-right swipes on the phone touchpad work the same."),
+                () => PointerFx.ShakeEnlarge,
+                v => PointerFx.SetShakeEnlarge(v));
+            _ = AddText(
+                shakeCard,
+                I18n.T("判定：约半秒内左右甩 2 个来回。找不到指针、演示翻页时最有用。", "Trigger: two quick left-right swings within about half a second. Handy when the pointer is lost or during presentations."),
+                24, 104, 8f, FontStyle.Regular, ModernTheme.TextMuted, 640);
+
+            // 卡片 2：指针美化
+            RoundedCard styleCard = AddCard(page, 0, 214, 704, 384, I18n.T("指针美化", "Pointer styling"), null);
+            _ = AddToggle(
+                styleCard,
+                44,
+                I18n.T("启用美化", "Enable styling"),
+                I18n.T("用自定义颜色和大小替换系统指针（箭头、文本、忙碌光标都生效）。关闭开关或退出无界鼠标会自动还原系统指针。",
+                       "Replace the system pointer with a custom color and size (arrow, text and busy cursors included). Turning it off or exiting Boundless Mouse restores the system cursors."),
+                () => PointerFx.Beautify,
+                v =>
+                {
+                    PointerFx.SetBeautify(v);
+                    UpdatePointerRowsEnabled();
+                });
+
+            // 样式行
+            AddText(styleCard, I18n.T("样式", "Style"), 24, 112, 9f, FontStyle.Bold, ModernTheme.TextPrimary);
+            pointerStyleSelector = new SegmentedControl
+            {
+                Items = new[]
+                {
+                    I18n.T("经典", "Classic"),
+                    I18n.T("圆润", "Rounded"),
+                    I18n.T("准星", "Crosshair"),
+                    I18n.T("圆点", "Dot"),
+                    I18n.T("三角", "Triangle"),
+                },
+                SelectedIndex = PointerFx.Style,
+                Size = new Size(560, 36),
+                Location = new Point(96, 106),
+            };
+            pointerStyleSelector.SelectedIndexChanged += (s, e) => PointerFx.SetStyle(pointerStyleSelector.SelectedIndex);
+            styleCard.Controls.Add(pointerStyleSelector);
+
+            // 尺寸行
+            AddText(styleCard, I18n.T("尺寸", "Size"), 24, 156, 9f, FontStyle.Bold, ModernTheme.TextPrimary);
+            pointerScaleDown = new FlatButton
+            {
+                Text = "−",
+                Subtle = true,
+                Size = new Size(34, 30),
+                Location = new Point(96, 152),
+            };
+            pointerScaleDown.Click += (s, e) =>
+            {
+                PointerFx.SetScalePercent(PointerFx.ScalePercent - 10);
+                pointerScaleValue.Text = PointerFx.ScalePercent + "%";
+            };
+            styleCard.Controls.Add(pointerScaleDown);
+            pointerScaleValue = AddText(styleCard, PointerFx.ScalePercent + "%", 140, 158, 9.5f, FontStyle.Bold, ModernTheme.TextPrimary);
+            pointerScaleUp = new FlatButton
+            {
+                Text = "＋",
+                Subtle = true,
+                Size = new Size(34, 30),
+                Location = new Point(196, 152),
+            };
+            pointerScaleUp.Click += (s, e) =>
+            {
+                PointerFx.SetScalePercent(PointerFx.ScalePercent + 10);
+                pointerScaleValue.Text = PointerFx.ScalePercent + "%";
+            };
+            styleCard.Controls.Add(pointerScaleUp);
+            _ = AddText(
+                styleCard,
+                I18n.T("范围 100–300%；开启晃动放大时在此基础上再放大 2.2 倍", "Range 100–300%; shake zooms a further 2.2× on top"),
+                246, 158, 8f, FontStyle.Regular, ModernTheme.TextMuted, 400);
+
+            // 颜色行
+            AddText(styleCard, I18n.T("颜色", "Color"), 24, 196, 9f, FontStyle.Bold, ModernTheme.TextPrimary);
+            (string Name, string Hex)[] presets =
+            {
+                (I18n.T("跟随系统", "System"), ""),
+                (I18n.T("白", "White"), "#FFFFFF"),
+                (I18n.T("黑", "Black"), "#1B1B1B"),
+                (I18n.T("红", "Red"), "#F44336"),
+                (I18n.T("橙", "Orange"), "#FF9800"),
+                (I18n.T("黄", "Yellow"), "#FFEB3B"),
+                (I18n.T("绿", "Green"), "#4CAF50"),
+                (I18n.T("蓝", "Blue"), "#2196F3"),
+                (I18n.T("紫", "Purple"), "#9C27B0"),
+                (I18n.T("粉", "Pink"), "#FF4081"),
+            };
+            pointerSwatches.Clear();
+            for (int i = 0; i < presets.Length; i++)
+            {
+                string hex = presets[i].Hex;
+                ColorSwatch sw = new()
+                {
+                    Size = new Size(26, 26),
+                    Location = new Point(24 + (i * 34), 220),
+                    SwatchColor = hex.Length == 0 ? Color.White : Color.FromArgb(
+                        Convert.ToInt32(hex[1..3], 16),
+                        Convert.ToInt32(hex[3..5], 16),
+                        Convert.ToInt32(hex[5..7], 16)),
+                    Empty = hex.Length == 0,
+                    Selected = hex.Equals(PointerFx.ColorHex, StringComparison.OrdinalIgnoreCase),
+                    Tag = hex,
+                };
+                sw.Click += (s, e) =>
+                {
+                    PointerFx.SetColorHex((string)sw.Tag);
+                    foreach (ColorSwatch other in pointerSwatches)
+                    {
+                        other.Selected = string.Equals((string)other.Tag, (string)sw.Tag, StringComparison.OrdinalIgnoreCase);
+                    }
+                };
+                pointerTips.SetToolTip(sw, presets[i].Name);
+                styleCard.Controls.Add(sw);
+                pointerSwatches.Add(sw);
+            }
+
+            // 描边行
+            pointerOutlineToggle = AddToggle(
+                styleCard,
+                268,
+                I18n.T("自动描边", "Contrast outline"),
+                I18n.T("浅色配深边、深色配白边，任何壁纸都看得清", "Dark rim for light pointers, white rim for dark ones — visible on any wallpaper"),
+                () => PointerFx.Outline,
+                v => PointerFx.SetOutline(v));
+
+            // 恢复默认（y=330：给描边的两行描述让位，避免控件重叠）
+            pointerResetButton = new FlatButton
+            {
+                Text = I18n.T("恢复默认", "Reset"),
+                Subtle = true,
+                Size = new Size(96, 30),
+                Location = new Point(24, 330),
+            };
+            pointerResetButton.Click += (s, e) =>
+            {
+                PointerFx.SetScalePercent(150);
+                PointerFx.SetColorHex("");
+                PointerFx.SetOutline(true);
+                PointerFx.SetStyle(0);
+                pointerStyleSelector.SelectedIndex = 0;
+                pointerScaleValue.Text = PointerFx.ScalePercent + "%";
+                foreach (ColorSwatch other in pointerSwatches)
+                {
+                    other.Selected = (string)other.Tag == "";
+                }
+            };
+            styleCard.Controls.Add(pointerResetButton);
+
+            // 卡片 3：使用引导
+            RoundedCard guideCard = AddCard(page, 0, 588, 704, 190, I18n.T("使用引导", "Guide"), null);
+            AddText(guideCard, I18n.T("1. 打开上面的「快速晃动时临时放大指针」，在屏幕上快速左右甩动鼠标试试看。", "1. Turn on shake-to-zoom above, then shake the pointer quickly left and right on screen to try it."), 24, 46, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+            AddText(guideCard, I18n.T("2. 用手机控制电脑时，在触控板上快速左右滑动即可触发，不用满屏找指针。", "2. When controlling the PC from the phone, just swipe left and right quickly on the touchpad — no need to hunt for the pointer."), 24, 74, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+            AddText(guideCard, I18n.T("3. 「指针美化」改动即时生效：先挑样式（经典/圆润/准星/圆点/三角），再选颜色和大小。", "3. Pointer styling applies instantly: pick a style (Classic/Rounded/Crosshair/Dot/Triangle), then a color and size."), 24, 102, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+            AddText(guideCard, I18n.T("4. 关闭「启用美化」会立即还原系统指针，并暂停样式/颜色/尺寸的调整（需重新开启再调）；晃动放大不受影响，晃动时用白色经典箭头放大。", "4. Turning styling off restores the system pointer at once and pauses style/color/size edits; shake-to-zoom keeps working with a white classic arrow."), 24, 130, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+            AddText(guideCard, I18n.T("5. 若程序异常退出导致指针没有还原，重新打开一次无界鼠标即可恢复。", "5. If the app exits abnormally and leaves a custom pointer behind, simply start Boundless Mouse once more to restore it."), 24, 158, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+
+            UpdatePointerRowsEnabled();
+        }
+
+        private void UpdatePointerRowsEnabled()
+        {
+            // 美化关闭时：渲染不会发生，所有美化子项一起禁用，避免「点了没反应」的困惑。
+            bool on = PointerFx.Beautify;
+            if (pointerStyleSelector != null)
+            {
+                pointerStyleSelector.Enabled = on;
+            }
+
+            if (pointerScaleDown != null)
+            {
+                pointerScaleDown.Enabled = on;
+                pointerScaleUp.Enabled = on;
+            }
+
+            if (pointerScaleValue != null)
+            {
+                pointerScaleValue.ForeColor = on ? ModernTheme.TextPrimary : ModernTheme.TextMuted;
+            }
+
+            foreach (ColorSwatch sw in pointerSwatches)
+            {
+                sw.Enabled = on;
+                sw.Invalidate();
+            }
+
+            if (pointerOutlineToggle != null)
+            {
+                pointerOutlineToggle.Enabled = on;
+            }
+
+            if (pointerResetButton != null)
+            {
+                pointerResetButton.Enabled = on;
+            }
         }
 
         private Label AddText(Control parent, string text, int x, int y, float size, FontStyle style, Color color, int width = 0)
@@ -1058,41 +1328,69 @@ namespace MouseWithoutBorders
 
         private void BuildConnectPage(Panel page)
         {
-            AddHeading(page, I18n.T("连接与配对", "Connection"), I18n.T("两台电脑使用同一个安全码，就能互相控制鼠标和键盘。", "Two PCs with the same security key can control each other's mouse and keyboard."));
+            AddHeading(
+                page,
+                I18n.T("连接与配对", "Connection & pairing"),
+                I18n.T("两步完成电脑配对；安全码用于验证同一局域网内的设备。", "Pair two PCs in two steps. The security key verifies devices on your local network."));
 
-            RoundedCard machineCard = AddCard(page, 0, 66, 704, 180, I18n.T("本机", "This PC"), I18n.T("把这台电脑的机器名和安全码填到另一台电脑上。", "Fill this PC's machine name and security key into the other PC."));
-            AddText(machineCard, I18n.T("机器名", "Machine name"), 22, 70, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            // 第一步：本机信息。只保留配对真正需要的机器名与安全码，弱化无关编号。
+            RoundedCard machineCard = AddStepCard(
+                page,
+                66,
+                204,
+                1,
+                I18n.T("本机配对信息", "This PC's pairing details"),
+                I18n.T("在另一台电脑上使用相同的安全码；机器名可一键复制。", "Use the same security key on the other PC. You can copy this PC's name with one click."));
+            AddText(machineCard, I18n.T("机器名", "Machine name"), 24, 80, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
             string machineName = Common.MachineName?.Trim();
             if (string.IsNullOrEmpty(machineName))
             {
                 machineName = Environment.MachineName.ToUpperInvariant();
             }
 
-            AddText(machineCard, machineName, 112, 68, 10f, FontStyle.Bold, ModernTheme.TextPrimary, 250);
-            AddText(machineCard, I18n.T("机器 ID", "Machine ID"), 380, 70, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
-            AddText(machineCard, Setting.Values.MachineId.ToString(), 442, 68, 10f, FontStyle.Bold, ModernTheme.TextPrimary);
+            AddText(machineCard, machineName, 116, 77, 10.5f, FontStyle.Bold, ModernTheme.TextPrimary, 320);
+            FlatButton copyMachine = new FlatButton
+            {
+                Text = I18n.T("复制机器名", "Copy name"),
+                Size = new Size(96, 32),
+                TabIndex = 0,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(588, 70),
+            };
+            copyMachine.Click += (s, e) =>
+            {
+                try
+                {
+                    System.Windows.Forms.Clipboard.SetText(machineName);
+                    Common.ShowToolTip(I18n.T("机器名已复制，可粘贴到另一台电脑。", "Machine name copied — paste it on the other PC."), 2500);
+                }
+                catch
+                {
+                    MessageBox.Show(this, I18n.T("机器名复制失败，请稍后重试。", "Couldn't copy the machine name. Please try again."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+            machineCard.Controls.Add(copyMachine);
 
-            AddText(machineCard, I18n.T("安全码", "Security key"), 22, 112, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
-            keyBox = AddFlatTextBox(machineCard, 112, 108, 300, true);
+            AddText(machineCard, I18n.T("安全码", "Security key"), 24, 126, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            keyBox = AddFlatTextBox(machineCard, 116, 118, 278, true);
             keyBox.Text = Setting.Values.PairingKeyDisplayText;
+            keyBox.AccessibleName = I18n.T("本机安全码", "This PC's security key");
             keyBox.Leave += (s, e) =>
             {
-                // 点「重新生成」导致的焦点切换不走校验，避免弹两个对话框。
+                // 点「重新生成」导致的焦点切换不重复校验。
                 if (!generatingKey)
                 {
-                    ApplyKey(false);
+                    _ = ApplyKey(false);
                 }
             };
 
             keyRevealButton = new FlatButton
             {
                 Text = I18n.T("显示", "Show"),
-                Size = new Size(58, 32),
-                // 靠右锚定：卡片宽度变化时按钮组整体跟着走，不会被右边裁掉。
-                // TabIndex 兼作按钮组内的排列序号（ReflowCards 按它从左到右摆）。
+                Size = new Size(60, 32),
                 TabIndex = 0,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(420, 107),
+                Location = new Point(406, 114),
             };
             keyRevealButton.Click += (s, e) =>
             {
@@ -1101,71 +1399,121 @@ namespace MouseWithoutBorders
             };
             machineCard.Controls.Add(keyRevealButton);
 
-            FlatButton copy = new FlatButton
+            FlatButton copyKey = new FlatButton
             {
                 Text = I18n.T("复制", "Copy"),
-                Size = new Size(58, 32),
+                Size = new Size(60, 32),
                 TabIndex = 1,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(486, 107),
+                Location = new Point(474, 114),
             };
-            copy.Click += (s, e) =>
+            copyKey.Click += (s, e) =>
             {
                 try
                 {
                     System.Windows.Forms.Clipboard.SetText(keyBox.Text);
-                    Common.ShowToolTip(I18n.T("安全码已复制。", "Security key copied."), 2000);
+                    keyFeedback.Text = I18n.T("安全码已复制，请粘贴到另一台电脑。", "Security key copied — paste it on the other PC.");
+                    keyFeedback.ForeColor = ModernTheme.Success;
                 }
                 catch
                 {
-                    MessageBox.Show(this, I18n.T("复制失败，请手动选择文本复制。", "Copy failed — select the text and copy it manually."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    keyFeedback.Text = I18n.T("复制失败，请点「显示」后手动选择文本复制。", "Copy failed — click Show, then select and copy the text manually.");
+                    keyFeedback.ForeColor = ModernTheme.Danger;
                 }
             };
-            machineCard.Controls.Add(copy);
+            machineCard.Controls.Add(copyKey);
 
             FlatButton newKey = new FlatButton
             {
                 Text = I18n.T("重新生成", "Regenerate"),
-                Size = new Size(90, 32),
+                Size = new Size(96, 32),
                 TabIndex = 2,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(554, 107),
+                Location = new Point(542, 114),
             };
             newKey.MouseDown += (s, e) => generatingKey = true;
             newKey.MouseUp += (s, e) => generatingKey = false;
             newKey.Click += (s, e) => GenerateNewKey();
             machineCard.Controls.Add(newKey);
 
-            AddText(machineCard, I18n.T("改动安全码后，另一台电脑也要填成一样的值才能重新连上。", "After changing the key, the other PC must be set to the same value to reconnect."), 112, 150, 8f, FontStyle.Regular, ModernTheme.TextMuted, 520);
+            keyFeedback = AddText(
+                machineCard,
+                I18n.T("所有电脑必须使用相同安全码；修改后记得同步。", "All PCs must use the same key. Sync it after making a change."),
+                24,
+                164,
+                8.5f,
+                FontStyle.Regular,
+                ModernTheme.TextSecondary,
+                640);
+            keyBox.TextChanged += (s, e) =>
+            {
+                keyFeedback.Text = I18n.T("所有电脑必须使用相同安全码；修改后记得同步。", "All PCs must use the same key. Sync it after making a change.");
+                keyFeedback.ForeColor = ModernTheme.TextSecondary;
+            };
 
-            RoundedCard pairCard = AddCard(page, 0, 254, 704, 148, I18n.T("添加另一台电脑", "Add another PC"), I18n.T("填对方的机器名，然后点连接。两台电脑都要运行无界鼠标。", "Enter the other PC's machine name, then click Connect. Both PCs must run Boundless Mouse."));
-            AddText(pairCard, I18n.T("对方机器名", "Other machine name"), 22, 66, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
-            targetBox = AddFlatTextBox(pairCard, 112, 62, 300);
-            FlatButton connect = new FlatButton
+            // 第二步：输入目标并连接。输入框支持占位提示、回车提交和就地错误反馈。
+            RoundedCard pairCard = AddStepCard(
+                page,
+                284,
+                198,
+                2,
+                I18n.T("连接到另一台电脑", "Connect to another PC"),
+                I18n.T("对方也要运行无界鼠标，并使用上方相同的安全码。", "The other PC must also run Boundless Mouse and use the same security key."));
+            AddText(pairCard, I18n.T("对方机器名", "Other PC's name"), 24, 82, 9f, FontStyle.Regular, ModernTheme.TextSecondary);
+            targetBox = AddFlatTextBox(pairCard, 116, 74, 354);
+            targetBox.PlaceholderText = I18n.T("例如 DESKTOP-01", "e.g. DESKTOP-01");
+            targetBox.AccessibleName = I18n.T("对方机器名", "Other PC's machine name");
+            connectButton = new FlatButton
             {
                 Text = I18n.T("连接", "Connect"),
                 Primary = true,
-                Size = new Size(96, 34),
-                Location = new Point(424, 62),
+                Enabled = false,
+                Size = new Size(108, 34),
+                TabIndex = 0,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(576, 72),
             };
-            connect.Click += (s, e) => ConnectTarget();
-            pairCard.Controls.Add(connect);
+            connectButton.Click += (s, e) => ConnectTarget();
+            pairCard.Controls.Add(connectButton);
 
-            connectionState = AddText(pairCard, I18n.T("● 未连接", "● Not connected"), 22, 104, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
-            AddText(pairCard, I18n.T("若一直连不上：确认两台电脑在同一局域网、防火墙放行 TCP 15100 和 15101、安全码完全一致。", "Still not connecting? Check both PCs are on the same LAN, firewall allows TCP 15100 and 15101, and the security keys match exactly."), 22, 128, 8f, FontStyle.Regular, ModernTheme.TextMuted, 650);
+            targetFeedback = AddText(pairCard, "", 24, 114, 8.5f, FontStyle.Regular, ModernTheme.Danger, 640);
+            connectionState = AddText(pairCard, I18n.T("○ 尚未添加电脑", "○ No PCs added yet"), 24, 138, 9.5f, FontStyle.Bold, ModernTheme.TextSecondary, 640);
+            AddText(
+                pairCard,
+                I18n.T("连接后，鼠标移到屏幕边缘即可切换；剪贴板与文件拖拽也能跨机使用。", "Once connected, move the pointer off a screen edge to switch. Clipboard and file dragging work across PCs too."),
+                24,
+                166,
+                8.5f,
+                FontStyle.Regular,
+                ModernTheme.TextSecondary,
+                640);
+            targetBox.TextChanged += (s, e) =>
+            {
+                targetFeedback.Text = string.Empty;
+                connectButton.Enabled = !string.IsNullOrWhiteSpace(targetBox.Text);
+            };
+            targetBox.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter && connectButton.Enabled)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    ConnectTarget();
+                }
+            };
 
-            AddCard(page, 0, 408, 704, 82, I18n.T("提示", "Tip"), I18n.T("无界鼠标会在鼠标移出屏幕边缘时切到另一台电脑；剪贴板和文件拖拽也能跨机使用。", "Moving the mouse off a screen edge switches to the other PC; clipboard and file drag work across machines too."));
-
-            RoundedCard phoneCard = AddCard(page, 0, 498, 704, 178, I18n.T("手机连接", "Phone connection"), I18n.T("手机打开「无界鼠标·手机端」app 会自动发现本机；点选本机并输入上方相同的安全码即可配对。", "Open the Boundless Mouse Mobile app on your phone — it discovers this PC automatically. Tap this PC and enter the same security key to pair."));
-            phoneDiscoveryLabel = AddText(phoneCard, I18n.T("● 自动发现：未运行", "● Auto-discovery: not running"), 22, 64, 9.5f, FontStyle.Bold, ModernTheme.TextMuted, 640);
-            phoneListLabel = AddText(phoneCard, "", 22, 96, 9f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
-            AddText(phoneCard, I18n.T("看不到本机时：确认手机与本机连同一 WiFi；首次收到探测时如弹防火墙询问请选「允许」。", "PC not listed? Make sure the phone is on the same Wi-Fi, and allow the firewall prompt on first probe."), 22, 148, 8f, FontStyle.Regular, ModernTheme.TextMuted, 540);
+            RoundedCard phoneCard = AddCard(page, 0, 496, 704, 204, I18n.T("手机连接（可选）", "Phone connection (optional)"), I18n.T("手机打开「无界鼠标·手机端」app，选择本机并输入相同安全码即可配对。", "Open Boundless Mouse Mobile, select this PC, and enter the same security key to pair."));
+            phoneDiscoveryLabel = AddText(phoneCard, I18n.T("● 自动发现：未运行", "● Auto-discovery: not running"), 24, 76, 9.5f, FontStyle.Bold, ModernTheme.TextSecondary, 640);
+            phoneListLabel = AddText(phoneCard, "", 24, 104, 9f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+            AddText(phoneCard, I18n.T("看不到本机时，请确认手机与本机连接同一 Wi-Fi，并允许防火墙访问。", "PC not listed? Connect the phone to the same Wi-Fi and allow firewall access."), 24, 134, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 520);
 
             FlatButton openRecv = new FlatButton
             {
                 Text = I18n.T("打开接收目录", "Open receive folder"),
-                Size = new Size(110, 28),
-                Location = new Point(578, 142),
+                Size = new Size(126, 30),
+                TabIndex = 0,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(558, 160),
             };
             openRecv.Click += (s, e) =>
             {
@@ -1188,13 +1536,13 @@ namespace MouseWithoutBorders
                     return;
                 }
 
-                phoneDiscoveryLabel.Text = I18n.T($"● 自动发现：运行中（UDP {Common.tcpPort + 2}）", $"● Auto-discovery: running (UDP {Common.tcpPort + 2})");
-                phoneDiscoveryLabel.ForeColor = ModernTheme.TextPrimary;
+                phoneDiscoveryLabel.Text = I18n.T($"● 自动发现运行中 · UDP {Common.tcpPort + 2}", $"● Auto-discovery active · UDP {Common.tcpPort + 2}");
+                phoneDiscoveryLabel.ForeColor = ModernTheme.Success;
 
                 List<(string MachineName, string Address)> phones = Common.Sk?.GetConnectedMachineSummaries();
                 if (phones == null || phones.Count == 0)
                 {
-                    phoneListLabel.Text = I18n.T("已连接手机：（暂无）", "Connected phones: (none)");
+                    phoneListLabel.Text = I18n.T("已连接手机：暂无", "Connected phones: none");
                 }
                 else
                 {
@@ -1489,19 +1837,24 @@ namespace MouseWithoutBorders
             AddCard(page, 0, 382, 704, 78, I18n.T("来源", "Credits"), I18n.T("本程序由 PowerToys 开源仓库的 MouseWithoutBorders 模块编译，仅重做了设置界面，配对与传输逻辑保持原样。", "Built from the MouseWithoutBorders module of the open-source PowerToys repo. Only the settings UI was rebuilt — pairing and transfer logic are unchanged."));
         }
 
-        private void ApplyKey(bool showMessage)
+        private bool ApplyKey(bool showMessage)
         {
             string newKey = (keyBox.Text ?? string.Empty).Trim();
             if (newKey.Length == 0)
             {
-                return;
+                keyFeedback.Text = I18n.T("安全码不能为空，请输入或重新生成。", "The security key can't be empty. Enter one or generate a new key.");
+                keyFeedback.ForeColor = ModernTheme.Danger;
+                keyBox.Focus();
+                return false;
             }
 
             if (!Encryption.IsKeyValid(newKey, out string error))
             {
-                MessageBox.Show(this, error, I18n.T("安全码无效", "Invalid security key"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                keyBox.Text = Setting.Values.PairingKeyDisplayText;
-                return;
+                keyFeedback.Text = error;
+                keyFeedback.ForeColor = ModernTheme.Danger;
+                keyBox.Focus();
+                keyBox.SelectAll();
+                return false;
             }
 
             if (!newKey.Equals(Encryption.MyKey, StringComparison.OrdinalIgnoreCase))
@@ -1512,11 +1865,15 @@ namespace MouseWithoutBorders
                 Encryption.MagicNumber = Encryption.Get24BitHash(Encryption.MyKey);
                 Setting.Values.SaveSettings();
                 Common.ReopenSockets(true);
+                keyFeedback.Text = I18n.T("安全码已更新，请同步到所有已配对设备。", "Security key updated — sync it to all paired devices.");
+                keyFeedback.ForeColor = ModernTheme.Success;
                 if (showMessage)
                 {
                     Common.ShowToolTip(I18n.T("安全码已更新，请同步到其他电脑。", "Security key updated — sync it to the other PCs."), 3000);
                 }
             }
+
+            return true;
         }
 
         private void GenerateNewKey()
@@ -1536,6 +1893,8 @@ namespace MouseWithoutBorders
             keyBox.Text = key;
             keyBox.UseSystemPasswordChar = false;
             keyRevealButton.Text = I18n.T("隐藏", "Hide");
+            keyFeedback.Text = I18n.T("新安全码已生成，请同步到所有已配对设备。", "New security key generated — sync it to all paired devices.");
+            keyFeedback.ForeColor = ModernTheme.Success;
             Common.ReopenSockets(true);
             Common.ShowToolTip(I18n.T("新安全码已生成，请把它填到其他电脑上。", "New security key generated — enter it on the other PCs."), 5000);
         }
@@ -1545,98 +1904,131 @@ namespace MouseWithoutBorders
             string target = (targetBox.Text ?? string.Empty).Trim();
             if (target.Length == 0)
             {
-                MessageBox.Show(this, I18n.T("请先填写对方的机器名。", "Enter the other PC's machine name first."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ShowTargetError(I18n.T("请先填写对方的机器名。", "Enter the other PC's machine name first."));
                 return;
             }
 
             string local = Common.MachineName?.Trim() ?? string.Empty;
             if (target.Equals(local, StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show(this, I18n.T("这和本机是同一个机器名，请填写另一台电脑的机器名。", "That's this PC's own name — enter the other PC's machine name."), I18n.T("无界鼠标", "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ShowTargetError(I18n.T("这是本机名称，请填写另一台电脑的机器名。", "That's this PC's own name. Enter the other PC's machine name."));
                 return;
             }
 
-            ApplyKey(false);
-
-            string[] matrix = new string[4];
-            string[] current = MachineStuff.MachineMatrix ?? new string[4];
-            for (int i = 0; i < 4; i++)
+            // 安全码无效时停止连接，不再带着旧安全码继续发起请求。
+            if (!ApplyKey(false))
             {
-                matrix[i] = i < current.Length ? (current[i] ?? string.Empty).Trim() : string.Empty;
+                return;
             }
 
-            // 本机不在布局里时找空位放入，不覆盖已有机器。
-            if (!MatrixContains(matrix, local))
+            targetFeedback.Text = string.Empty;
+            connectButton.Enabled = false;
+            connectButton.Text = I18n.T("连接中…", "Connecting…");
+            try
             {
-                int localSlot = FirstFreeSlot(matrix);
-                if (localSlot < 0)
+                string[] matrix = new string[4];
+                string[] current = MachineStuff.MachineMatrix ?? new string[4];
+                for (int i = 0; i < 4; i++)
                 {
-                    MessageBox.Show(this, I18n.T($"布局已满，且没有本机（{local}）。请先到「屏幕布局」页调整。", $"Layout is full and this PC ({local}) isn't in it. Adjust it on the Screen Layout page."), I18n.T(I18n.T("无界鼠标", "Boundless Mouse"), "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    matrix[i] = i < current.Length ? (current[i] ?? string.Empty).Trim() : string.Empty;
+                }
+
+                // 本机不在布局里时找空位放入，不覆盖已有机器。
+                if (!MatrixContains(matrix, local))
+                {
+                    int localSlot = FirstFreeSlot(matrix);
+                    if (localSlot < 0)
+                    {
+                        MessageBox.Show(this, I18n.T($"布局已满，且没有本机（{local}）。请先到「屏幕布局」页调整。", $"Layout is full and this PC ({local}) isn't in it. Adjust it on the Screen Layout page."), I18n.T(I18n.T("无界鼠标", "Boundless Mouse"), "Boundless Mouse"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+
+                    matrix[localSlot] = local;
+                }
+
+                if (MatrixContains(matrix, target))
+                {
+                    // 已在布局里：不再重复添加，只触发重连。
+                    MachineStuff.MachineMatrix = matrix;
+                    Setting.Values.SaveSettings();
+                    SetPendingConnection(target);
+                    Common.ReopenSockets(true);
+                    MachineStuff.SendMachineMatrix();
+                    targetBox.Clear();
+                    LoadLayoutFromSettings();
+                    RefreshStatus();
+                    Common.ShowToolTip(I18n.T($"{target} 已在布局中，正在尝试重连。", $"{target} is already in the layout; reconnecting."), 4000);
                     return;
                 }
 
-                matrix[localSlot] = local;
-            }
+                int freeSlot = FirstFreeSlot(matrix);
+                if (freeSlot < 0)
+                {
+                    // 满员时挑一个非本机的槽位替换，并让用户确认。
+                    int replaceSlot = -1;
+                    for (int i = 1; i < 4 && replaceSlot < 0; i++)
+                    {
+                        if (!matrix[i].Equals(local, StringComparison.OrdinalIgnoreCase))
+                        {
+                            replaceSlot = i;
+                        }
+                    }
 
-            if (MatrixContains(matrix, target))
-            {
-                // 已在布局里：不再重复添加，只触发重连。
+                    if (replaceSlot < 0)
+                    {
+                        replaceSlot = 0;
+                    }
+
+                    DialogResult result = MessageBox.Show(
+                        this,
+                        I18n.T($"布局已满（4 台）。要把 {matrix[replaceSlot]} 替换成 {target} 吗？", $"Layout is full (4 PCs). Replace {matrix[replaceSlot]} with {target}?"),
+                        I18n.T("无界鼠标", "Boundless Mouse"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2);
+                    if (result != DialogResult.Yes)
+                    {
+                        return;
+                    }
+
+                    matrix[replaceSlot] = target;
+                }
+                else
+                {
+                    matrix[freeSlot] = target;
+                }
+
                 MachineStuff.MachineMatrix = matrix;
                 Setting.Values.SaveSettings();
+                SetPendingConnection(target);
                 Common.ReopenSockets(true);
                 MachineStuff.SendMachineMatrix();
                 targetBox.Clear();
                 LoadLayoutFromSettings();
                 RefreshStatus();
-                Common.ShowToolTip(I18n.T($"{target} 已在布局中，正在尝试重连。", $"{target} is already in the layout; reconnecting."), 4000);
-                return;
+                Common.ShowToolTip(I18n.T($"已提交连接请求，正在尝试连接 {target}。", $"Connection request sent — connecting to {target}."), 4000);
             }
-
-            int freeSlot = FirstFreeSlot(matrix);
-            if (freeSlot < 0)
+            finally
             {
-                // 满员时挑一个非本机的槽位替换，并让用户确认。
-                int replaceSlot = -1;
-                for (int i = 1; i < 4 && replaceSlot < 0; i++)
-                {
-                    if (!matrix[i].Equals(local, StringComparison.OrdinalIgnoreCase))
-                    {
-                        replaceSlot = i;
-                    }
-                }
-
-                if (replaceSlot < 0)
-                {
-                    replaceSlot = 0;
-                }
-
-                DialogResult result = MessageBox.Show(
-                    this,
-                    I18n.T($"布局已满（4 台）。要把 {matrix[replaceSlot]} 替换成 {target} 吗？", $"Layout is full (4 PCs). Replace {matrix[replaceSlot]} with {target}?"),
-                    I18n.T("无界鼠标", "Boundless Mouse"),
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning,
-                    MessageBoxDefaultButton.Button2);
-                if (result != DialogResult.Yes)
-                {
-                    return;
-                }
-
-                matrix[replaceSlot] = target;
+                connectButton.Text = I18n.T("连接", "Connect");
+                connectButton.Enabled = !string.IsNullOrWhiteSpace(targetBox.Text);
             }
-            else
-            {
-                matrix[freeSlot] = target;
-            }
+        }
 
-            MachineStuff.MachineMatrix = matrix;
-            Setting.Values.SaveSettings();
-            Common.ReopenSockets(true);
-            MachineStuff.SendMachineMatrix();
-            targetBox.Clear();
-            LoadLayoutFromSettings();
-            RefreshStatus();
-            Common.ShowToolTip(I18n.T($"已提交连接请求，正在尝试连接 {target}。", $"Connection request sent — connecting to {target}."), 4000);
+        private void ShowTargetError(string message)
+        {
+            targetFeedback.Text = message;
+            targetFeedback.ForeColor = ModernTheme.Danger;
+            targetBox.Focus();
+            targetBox.SelectAll();
+        }
+
+        private void SetPendingConnection(string target)
+        {
+            pendingTarget = target;
+            pendingUntil = DateTime.UtcNow.AddSeconds(12);
+            connectionState.Text = I18n.T($"◌ 正在连接 {target}，请稍候…", $"◌ Connecting to {target}…");
+            connectionState.ForeColor = ModernTheme.Accent;
         }
 
         private void ApplyLayout()
@@ -1720,6 +2112,7 @@ namespace MouseWithoutBorders
             }
 
             int connected = 0;
+            int configured = 0;
             string firstName = string.Empty;
             string[] matrix = MachineStuff.MachineMatrix;
             if (matrix != null)
@@ -1732,6 +2125,7 @@ namespace MouseWithoutBorders
                         continue;
                     }
 
+                    configured++;
                     try
                     {
                         ID id = MachineStuff.IdFromName(trimmed);
@@ -1750,11 +2144,26 @@ namespace MouseWithoutBorders
                 }
             }
 
+            bool pendingActive = connected == 0
+                && !string.IsNullOrEmpty(pendingTarget)
+                && DateTime.UtcNow < pendingUntil;
+            if (!pendingActive && DateTime.UtcNow >= pendingUntil)
+            {
+                pendingTarget = string.Empty;
+            }
+
             if (connected > 0)
             {
+                pendingTarget = string.Empty;
                 statusPill.Text = I18n.T($"● 已连接 {connected} 台", $"● Connected ({connected})");
                 statusPill.ForeColor = ModernTheme.Success;
                 statusSubtitle.Text = firstName.Length > 0 ? I18n.T("已连接 ", "Connected: ") + firstName : "Mouse Without Borders";
+            }
+            else if (pendingActive)
+            {
+                statusPill.Text = I18n.T("● 连接中", "● Connecting");
+                statusPill.ForeColor = ModernTheme.Accent;
+                statusSubtitle.Text = I18n.T("正在连接 ", "Connecting: ") + pendingTarget;
             }
             else
             {
@@ -1771,10 +2180,22 @@ namespace MouseWithoutBorders
                         + (firstName.Length > 0 ? I18n.T("：", ": ") + firstName : string.Empty);
                     connectionState.ForeColor = ModernTheme.Success;
                 }
+                else if (pendingActive)
+                {
+                    connectionState.Text = I18n.T($"◌ 正在连接 {pendingTarget}，请稍候…", $"◌ Connecting to {pendingTarget}…");
+                    connectionState.ForeColor = ModernTheme.Accent;
+                }
+                else if (configured > 0)
+                {
+                    connectionState.Text = I18n.T(
+                        $"● 已添加 {configured} 台电脑，等待连接",
+                        $"● {configured} PC(s) added, waiting to connect");
+                    connectionState.ForeColor = ModernTheme.TextSecondary;
+                }
                 else
                 {
-                    connectionState.Text = I18n.T("● 等待连接（请确认另一台电脑也在运行并填了同一安全码）", "● Waiting — make sure the other PC is running with the same security key");
-                    connectionState.ForeColor = ModernTheme.TextMuted;
+                    connectionState.Text = I18n.T("○ 尚未添加电脑", "○ No PCs added yet");
+                    connectionState.ForeColor = ModernTheme.TextSecondary;
                 }
             }
         }

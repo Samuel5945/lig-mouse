@@ -605,6 +605,7 @@ fun ConnectScreen(
                     Text(t("· 双指滑动=滚轮 · 长按拖拽", "· 2-finger slide: wheel · hold: drag"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                     Text(t("· 输入框打字直达电脑，自动回车", "· Type below → lands on PC, auto Enter"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                     Text(t("· PC 端需 v2026.11.22.8+", "· PC needs v2026.11.22.8+"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 指针找不到？快速左右甩动＝临时放大（PC 设置·指针页可开美化）", "· Lost the pointer? Quick shake = temporary zoom (styling in PC settings · Pointer)"), fontSize = 12.sp, color = Color(0xFF8A93A8))
                 }
             }
         }
@@ -1155,6 +1156,7 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(t("单指移动 · 点按左键 · 双指滚动", "Move · tap: left · 2-tap: right · 3-tap: middle"), fontSize = 11.sp, color = Color(0xFF414D6C), maxLines = 1)
             Text(t("长按拖拽 · 双指点按右键 · 三指中键", "2-finger scroll · long-press: drag"), fontSize = 11.sp, color = Color(0xFF364059), maxLines = 1)
+            Text(t("快速左右甩动＝电脑指针临时放大（PC 设置·指针页开启）", "Quick left-right shake = zoom the PC pointer (enable in PC settings · Pointer)"), fontSize = 11.sp, color = Color(0xFF364059), maxLines = 1)
         }
     }
 }

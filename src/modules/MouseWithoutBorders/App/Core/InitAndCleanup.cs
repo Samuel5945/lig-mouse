@@ -133,6 +133,7 @@ internal static class InitAndCleanup
         NetworkChange.NetworkAvailabilityChanged += new NetworkAvailabilityChangedEventHandler(NetworkChange_NetworkAvailabilityChanged);
         SystemEvents.PowerModeChanged += new PowerModeChangedEventHandler(SystemEvents_PowerModeChanged);
         PleaseReopenSocket = 9;
+        PointerFx.Initialize();
         /* TODO: Telemetry for the matrix? */
     }
 
@@ -184,6 +185,7 @@ internal static class InitAndCleanup
     {
         try
         {
+            PointerFx.Shutdown();
             Common.SendByeBye();
 
             // UnhookClipboard();

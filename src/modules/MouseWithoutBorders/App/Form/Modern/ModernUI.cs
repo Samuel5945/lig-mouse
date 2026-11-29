@@ -86,6 +86,34 @@ namespace MouseWithoutBorders
             Cursor = Cursors.Hand;
             Font = ModernTheme.Font(9f, FontStyle.Regular);
             Height = 34;
+            TabStop = true;
+            SetStyle(ControlStyles.Selectable, true);
+            AccessibleRole = AccessibleRole.PushButton;
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnGotFocus(e);
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnLostFocus(e);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (Enabled && (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space))
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                OnClick(EventArgs.Empty);
+                return;
+            }
+
+            base.OnKeyDown(e);
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -159,6 +187,45 @@ namespace MouseWithoutBorders
             }
 
             TextRenderer.DrawText(e.Graphics, Text, Font, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (Focused && Enabled)
+            {
+                Rectangle focusRect = Rectangle.Inflate(r, -4, -4);
+                ControlPaint.DrawFocusRectangle(e.Graphics, focusRect, fore, back);
+            }
+        }
+    }
+
+    // 配对流程步骤标记：只负责视觉引导，不参与 Tab 顺序。
+    internal class StepBadge : Control
+    {
+        internal int Number { get; set; }
+
+        internal StepBadge()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Size = new Size(28, 28);
+            Font = ModernTheme.Font(9f, FontStyle.Bold);
+            TabStop = false;
+            AccessibleRole = AccessibleRole.StaticText;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (SolidBrush brush = new SolidBrush(ModernTheme.AccentSoft))
+            {
+                e.Graphics.FillEllipse(brush, r);
+            }
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                Number.ToString(),
+                Font,
+                r,
+                ModernTheme.Accent,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 
@@ -439,6 +506,65 @@ namespace MouseWithoutBorders
                 string caption = string.IsNullOrEmpty(name) ? I18n.T("空", "Empty") : name;
                 Rectangle textRect = new Rectangle(screen.X + 4, screen.Y + screen.Height / 2 - (int)(10 * scale), screen.Width - 8, (int)(20 * scale));
                 TextRenderer.DrawText(e.Graphics, caption, ModernTheme.Font(8.5f, local ? FontStyle.Bold : FontStyle.Regular), textRect, local ? ModernTheme.Accent : ModernTheme.TextSecondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+        }
+    }
+
+    // 指针美化页的颜色小块：圆角色块 + 选中描边环；Empty=true 表示「跟随系统」（白底红斜杠）。
+    internal class ColorSwatch : Control
+    {
+        private bool _hover;
+
+        internal Color SwatchColor { get; set; } = Color.White;
+
+        internal bool Empty { get; set; }
+
+        internal bool Selected { get; set; }
+
+        internal ColorSwatch()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = ModernTheme.Surface;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hover = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hover = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (GraphicsPath path = ModernTheme.RoundRect(r, 7))
+            {
+                Color fill = Enabled ? SwatchColor : Color.FromArgb(110, SwatchColor);
+                using SolidBrush brush = new(fill);
+                e.Graphics.FillPath(brush, path);
+
+                if (Empty)
+                {
+                    using Pen slash = new(ModernTheme.Danger, 2);
+                    e.Graphics.DrawLine(slash, 4, Height - 4, Width - 4, 4);
+                }
+
+                if (Selected || _hover)
+                {
+                    using Pen ring = new(Selected ? ModernTheme.Accent : ModernTheme.TextSecondary, Selected ? 2 : 1);
+                    Rectangle ringRect = new Rectangle(-1, -1, Width + 1, Height + 1);
+                    using GraphicsPath ringPath = ModernTheme.RoundRect(ringRect, 8);
+                    e.Graphics.DrawPath(ring, ringPath);
+                }
             }
         }
     }
