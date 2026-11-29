@@ -33,7 +33,10 @@ $sources = Get-ChildItem -Path $app -Recurse -Filter *.cs | ForEach-Object {
 $skipDll = @(
   'PowerToys.MouseWithoutBorders.dll',
   'PowerToys.MouseWithoutBordersHelper.dll',
-  'PowerToys.MouseWithoutBordersService.dll')
+  'PowerToys.MouseWithoutBordersService.dll',
+  # 与 Microsoft.Web.WebView2.Core.dll 声明同名类型（CsWinRT 投影），一起引用会 CS0433。
+  # 运行时若 Core.dll 确实需要它，会从 app 目录自动加载，所以照常随包分发。
+  'Microsoft.Web.WebView2.Core.Projection.dll')
 $refs = @()
 Get-ChildItem -Path $appDir -Filter *.dll | ForEach-Object {
   if ($skipDll -notcontains $_.Name) {

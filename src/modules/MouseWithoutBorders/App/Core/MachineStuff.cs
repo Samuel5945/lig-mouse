@@ -854,9 +854,9 @@ internal static class MachineStuff
 #if NEW_SETTINGS_FORM
         Common.ShowSetupForm();
 #else
-        // Modernized settings window (standalone build). The legacy FrmMatrix
-        // stays reachable from the "advanced settings" entry inside this window.
-        ModernSettingsForm.ShowSingleton();
+        // Settings window (standalone build): WebView2 host loading the wwwroot UI.
+        // The legacy WinForms window (ModernSettingsForm) stays compiled for rollback.
+        WebUiWindow.ShowSingleton();
 
         if (Common.MainForm != null)
         {

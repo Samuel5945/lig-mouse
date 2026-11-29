@@ -57,7 +57,15 @@ $outDll = Join-Path $repo 'dist\build\PowerToys.MouseWithoutBorders.dll'
     "-out:$outDll" "@$(Join-Path $repo 'dist\build\compile2.rsp')"
 if ($LASTEXITCODE -ne 0) { throw 'Main DLL compile failed.' }
 
-# 5. stage the payload with the new DLL and zip it
+# 5. stage the payload with the new DLL and wwwroot, then zip it
+# wwwroot 同步必须先删后拷：Copy-Item 对已存在目标会把源复制成目标的子目录。
+$wwwroot = Join-Path $repo 'src\modules\MouseWithoutBorders\App\wwwroot'
+$installedWwwroot = Join-Path $appDir 'wwwroot'
+if (Test-Path $wwwroot) {
+    if (Test-Path $installedWwwroot) { Remove-Item $installedWwwroot -Recurse -Force }
+    Copy-Item $wwwroot $installedWwwroot -Recurse -Force
+    Write-Host "wwwroot synced to $appDir"
+}
 $stage = Join-Path $repo 'dist\stage'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
