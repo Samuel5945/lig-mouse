@@ -757,23 +757,81 @@ internal static class MachineStuff
             MachineStuff.UpdateMachinePoolStringSetting();
         }
 
-        // NOTE(yuyoyuppe): automatically active "bidirectional" control between the machines.
-        string[] st = new string[MachineStuff.MAX_MACHINE];
-        Array.Fill(st, string.Empty);
-        var machines = MachineStuff.MachinePool.ListAllMachines();
-        for (int i = 0; i < machines.Count; ++i)
+        // 自动补位门卫（替代上游“按机器池顺序整体重写矩阵”的自动配对逻辑）：
+        // 上游会把 4 个槽位按机器池的追加顺序整体覆盖，任何一台新设备连入都会
+        // 冲乱已排好的布局——离线机器的槽位被清空、其余机器平移，手机端也会挤进
+        // 电脑的槽位，并经 SendMachineMatrix 广播到对端机器。现在的规则：
+        //  1) 手机端不进布局：手机端心跳的 Des 定向指向本机，电脑端心跳/Hello/Awake
+        //     是 ID.ALL 广播，据此区分；
+        //  2) 名字已在布局里的机器不动布局；
+        //  3) 其余新电脑只在空位追加，已有槽位一律不动（单向配对靠这个自动进布局）；
+        //  4) 布局整体为空时本机先占一个空位（与设置页“添加另一台电脑”的行为一致）；
+        //  5) 没有空位时只入池，不动布局。
+        // 布局的其他修改一律走显式入口（布局页 / 添加电脑 / 矩阵设置 UI）。
+        string[] matrix = (string[])MachineStuff.MachineMatrix.Clone();
+        string addedLog = "Machine added: " + name + "/" + package.Src.ToString();
+
+        if (package.Des != ID.ALL)
         {
-            if (machines[i].Id != ID.NONE && machines[i].Id != ID.ALL)
+            Logger.LogDebug(addedLog + " (targeted packet, kept out of matrix)");
+        }
+        else if (InMachineMatrix(name))
+        {
+            Logger.LogDebug(addedLog + " (already in matrix)");
+        }
+        else
+        {
+            int freeSlot = -1;
+            bool blankMatrix = true;
+
+            for (int i = 0; i < matrix.Length; i++)
             {
-                st[i] = machines[i].Name;
+                if (string.IsNullOrWhiteSpace(matrix[i]))
+                {
+                    if (freeSlot < 0)
+                    {
+                        freeSlot = i;
+                    }
+                }
+                else
+                {
+                    blankMatrix = false;
+                }
             }
+
+            if (freeSlot >= 0)
+            {
+                // 布局为空时本机先占位，新机器排在本机后面。
+                if (blankMatrix && !InMachineMatrix(Common.MachineName))
+                {
+                    matrix[freeSlot] = Common.MachineName.Trim();
+
+                    while (++freeSlot < matrix.Length && !string.IsNullOrWhiteSpace(matrix[freeSlot]))
+                    {
+                    }
+                }
+
+                if (freeSlot < matrix.Length)
+                {
+                    matrix[freeSlot] = name.Trim();
+                    MachineStuff.MachineMatrix = matrix; // 持久化 + 托盘图标刷新
+                    Common.ReopenSockets(true); // 向新成员发起主动连接
+                    MachineStuff.SendMachineMatrix(); // 同步布局到对端机器
+                    addedLog += " (appended to matrix slot " + (freeSlot + 1) + ")";
+                }
+                else
+                {
+                    addedLog += " (no free matrix slot after self)";
+                }
+            }
+            else
+            {
+                addedLog += " (matrix full, kept out of matrix)";
+            }
+
+            Logger.LogDebug(addedLog);
         }
 
-        MachineStuff.MachineMatrix = st;
-        Common.ReopenSockets(true);
-        MachineStuff.SendMachineMatrix();
-
-        Logger.LogDebug("Machine added: " + name + "/" + package.Src.ToString());
         UpdateClientSockets("AddToMachinePool");
         return name;
     }
