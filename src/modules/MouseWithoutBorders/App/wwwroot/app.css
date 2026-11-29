@@ -3,51 +3,35 @@
    不再有 WinForms 时代的手写坐标。 */
 
 :root {
-  --bg: #f5f6f8;
-  --bg-deep: #eceef2;
-  --card: #ffffff;
-  --card-border: rgba(15, 23, 42, 0.08);
-  --text: #1f2937;
-  --text-2: #55637a;
-  --muted: #9aa5b5;
-  --accent: #4f6ef7;
-  --accent-soft: rgba(79, 110, 247, 0.12);
-  --success: #22a55f;
-  --danger: #e5484d;
-  --sidebar: #1d2433;
-  --sidebar-text: #c6cede;
-  --sidebar-active: rgba(255, 255, 255, 0.12);
-  --titlebar: #ffffff;
-  --titlebar-border: rgba(15, 23, 42, 0.1);
-  --input-bg: #f3f5f9;
-  --input-border: rgba(15, 23, 42, 0.12);
-  --shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+  /* 主题三态：color-scheme + light-dark()（Chromium 123+ 支持）。
+     跟随系统 = 不设 data-theme；浅色/深色由 JS 写 html[data-theme] 强制。 */
+  color-scheme: light dark;
+  --bg: light-dark(#f5f6f8, #14171d);
+  --bg-deep: light-dark(#eceef2, #10131a);
+  --card: light-dark(#ffffff, #1d222c);
+  --card-border: light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.08));
+  --text: light-dark(#1f2937, #e7ebf2);
+  --text-2: light-dark(#55637a, #a8b2c4);
+  --muted: light-dark(#9aa5b5, #6b7688);
+  --accent: light-dark(#4f6ef7, #6d87ff);
+  --accent-soft: light-dark(rgba(79, 110, 247, 0.12), rgba(109, 135, 255, 0.16));
+  --success: light-dark(#22a55f, #46c47f);
+  --danger: light-dark(#e5484d, #ff6369);
+  --sidebar: light-dark(#f7f8fb, #171b24);
+  --sidebar-text: light-dark(#5b687e, #aeb8ca);
+  --sidebar-active: light-dark(rgba(79, 110, 247, 0.10), rgba(255, 255, 255, 0.10));
+  --sidebar-active-text: light-dark(#4f6ef7, #ffffff);
+  --sidebar-border: light-dark(rgba(15, 23, 42, 0.06), rgba(255, 255, 255, 0.08));
+  --titlebar: light-dark(#ffffff, #171b24);
+  --titlebar-border: light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.08));
+  --input-bg: light-dark(#f3f5f9, #141922);
+  --input-border: light-dark(rgba(15, 23, 42, 0.12), rgba(255, 255, 255, 0.12));
+  --shadow: light-dark(0 10px 30px rgba(15, 23, 42, 0.12), 0 10px 30px rgba(0, 0, 0, 0.5));
   --radius: 14px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171d;
-    --bg-deep: #10131a;
-    --card: #1d222c;
-    --card-border: rgba(255, 255, 255, 0.08);
-    --text: #e7ebf2;
-    --text-2: #a8b2c4;
-    --muted: #6b7688;
-    --accent: #6d87ff;
-    --accent-soft: rgba(109, 135, 255, 0.16);
-    --success: #46c47f;
-    --danger: #ff6369;
-    --sidebar: #171b24;
-    --sidebar-text: #aeb8ca;
-    --sidebar-active: rgba(255, 255, 255, 0.10);
-    --titlebar: #171b24;
-    --titlebar-border: rgba(255, 255, 255, 0.08);
-    --input-bg: #141922;
-    --input-border: rgba(255, 255, 255, 0.12);
-    --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
@@ -141,6 +125,7 @@ input { font: inherit; }
 #sidebar {
   background: var(--sidebar);
   color: var(--sidebar-text);
+  border-right: 1px solid var(--sidebar-border);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -164,7 +149,7 @@ input { font: inherit; }
 }
 
 .nav-item:hover { background: var(--sidebar-active); }
-.nav-item.active { background: var(--sidebar-active); color: #fff; font-weight: 600; }
+.nav-item.active { background: var(--sidebar-active); color: var(--sidebar-active-text); font-weight: 600; }
 .nav-item.subtle { opacity: 0.75; font-size: 12.5px; }
 .nav-ico { width: 20px; text-align: center; flex: none; }
 

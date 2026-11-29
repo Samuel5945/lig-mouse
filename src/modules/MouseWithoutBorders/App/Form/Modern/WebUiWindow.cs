@@ -38,6 +38,7 @@ internal class WebUiWindow : System.Windows.Forms.Form
         if (instance == null || instance.IsDisposed)
         {
             I18n.Reload();
+            UiTheme.Reload();
             try
             {
                 EnsureWebView2Assemblies();
@@ -170,6 +171,7 @@ internal class WebUiWindow : System.Windows.Forms.Form
                 wwwroot,
                 CoreWebView2HostResourceAccessKind.Allow);
             core.WebMessageReceived += OnWebMessage;
+            core.ProcessFailed += OnProcessFailed;
             core.Navigate($"https://{VirtualHost}/index.html");
 
             webReady = true;
@@ -264,6 +266,34 @@ internal class WebUiWindow : System.Windows.Forms.Form
             object detail = ex is WebUiApiException apiEx ? apiEx.Detail : null;
             Post(new { type = "reply", id, ok = false, error = ex.Message, errorData = detail });
             Logger.Log($"WebUi reply err id={id}: {ex.Message}");
+        }
+    }
+
+    private DateTime lastRenderRecovery;
+
+    // 渲染进程崩溃/挂起时 WebView2 呈现白屏且无任何提示——日志记录并自动
+    // Reload 恢复（节流 10 秒，防崩溃循环刷日志）。
+    private void OnProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        Logger.Log($"WebView2 process failed: {e.ProcessFailedKind}");
+        switch (e.ProcessFailedKind)
+        {
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                if ((DateTime.UtcNow - lastRenderRecovery).TotalSeconds > 10)
+                {
+                    lastRenderRecovery = DateTime.UtcNow;
+                    try
+                    {
+                        webView.CoreWebView2?.Reload();
+                        Logger.Log("WebView2 render process recovered via Reload");
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                break;
         }
     }
 

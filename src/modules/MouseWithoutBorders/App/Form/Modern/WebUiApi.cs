@@ -52,6 +52,7 @@ internal static class WebUiApi
             "connect" => Connect(payload),
             "pointer.set" => SetPointer(payload),
             "lang.set" => SetLang(payload),
+            "theme.set" => SetTheme(payload),
             "logs.open" => OpenLogs(),
             "recv.open" => OpenReceiveDirectory(),
             "legacy.open" => OpenLegacySettings(),
@@ -89,6 +90,7 @@ internal static class WebUiApi
             clipNetStatus = Setting.Values.ShowClipNetStatus,
             autoStartOn = AutoStart.Enabled,
             autoStartRegistered = AutoStart.IsRegistered,
+            theme = UiTheme.Pref,
             pointer = PointerSnapshot(),
         };
     }
@@ -476,6 +478,17 @@ internal static class WebUiApi
         }
 
         return new { pref = I18n.Pref };
+    }
+
+    private static object SetTheme(JObject payload)
+    {
+        string pref = payload?.Value<string>("pref");
+        if (pref is "light" or "dark" or "system")
+        {
+            UiTheme.Pref = pref;
+        }
+
+        return new { pref = UiTheme.Pref };
     }
 
     private static object OpenLogs()

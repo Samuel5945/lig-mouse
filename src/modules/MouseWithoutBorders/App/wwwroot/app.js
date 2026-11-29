@@ -139,6 +139,11 @@ const DICT = {
   autoStartOn: ["已开启：下次登录 Windows 时自动在后台启动", "On — starts automatically in the background the next time you sign in"],
   autoStartOff: ["已关闭：登录 Windows 后不会自动启动", "Off — won't start automatically when you sign in"],
   autoStartFail: ["写入开机启动项失败，可能被安全软件拦截", "Couldn't write the startup entry — it may be blocked by security software"],
+  themeLabel: ["外观", "Appearance"],
+  themeDesc: ["跟随 Windows 设置，或手动指定浅色/深色", "Follow Windows appearance, or pick light/dark manually"],
+  themeSystem: ["跟随系统", "System"],
+  themeLight: ["浅色", "Light"],
+  themeDark: ["深色", "Dark"],
   easyMouse: ["轻松鼠标", "Easy Mouse"],
   easyMouseDesc: ["鼠标移到屏幕边缘就自动切到另一台电脑", "Switch to the other PC when the mouse reaches a screen edge"],
   circle: ["环绕鼠标", "Wraparound"],
@@ -176,7 +181,7 @@ const DICT = {
   shakeCard: ["晃动放大", "Shake to zoom"],
   shakeToggle: ["快速晃动时临时放大指针", "Enlarge the pointer briefly on a quick shake"],
   shakeDesc: ["在屏幕上快速左右甩动鼠标，指针会临时放大方便寻找，停下约 1 秒后自动还原；手机触控板上快速左右滑动同样有效。", "Shake the pointer quickly left and right on screen — it enlarges so you can spot it, then shrinks back about a second after you stop. Fast left-right swipes on the phone touchpad work the same."],
-  shakeJudge: ["判定：约半秒内左右甩 2 个来回。找不到指针、演示翻页时最有用。", "Trigger: two quick left-right swings within about half a second. Handy when the pointer is lost or during presentations."],
+  shakeJudge: ["判定：快速原地左右甩动（摆幅大、速度快、来回往返）。缓慢平移或来回拖滑块不会触发。", "Trigger: fast in-place left-right shaking (wide, fast, back-and-forth). Slow panning or scrubbing won't trigger it."],
   styleCard: ["指针美化", "Pointer styling"],
   beautify: ["启用美化", "Enable styling"],
   beautifyDesc: ["用自定义颜色和大小替换系统指针（箭头、文本、忙碌光标都生效）。关闭开关或退出无界鼠标会自动还原系统指针。", "Replace the system pointer with a custom color and size (arrow, text and busy cursors included). Turning it off or exiting Boundless Mouse restores the system cursors."],
@@ -302,6 +307,15 @@ function applyPref() {
   pref = (state && state.pref) || "system";
   en = pref === "en" || (pref === "system" && isSystemEn());
   document.documentElement.lang = en ? "en" : "zh-CN";
+}
+
+// 主题三态：跟随系统移除 data-theme（回到 prefers-color-scheme），手动模式
+// 写 html[data-theme]，CSS 侧用 color-scheme + light-dark() 整体翻转。
+function applyTheme() {
+  const root = document.documentElement;
+  const t = (state && state.theme) || "system";
+  if (t === "light" || t === "dark") { root.setAttribute("data-theme", t); }
+  else { root.removeAttribute("data-theme"); }
 }
 
 /* ---------------- 静态文案与导航 ---------------- */
@@ -642,6 +656,28 @@ function buildOptionsPage(page) {
   syncAutoStartHint();
   systemCard.append(refs.autoStartToggle.row, refs.autoStartHint);
 
+  // 外观三选项：跟随系统 / 浅色 / 深色（写 ui-theme.txt，原地生效）。
+  refs.themeSeg = el("div", { class: "segmented" });
+  const themeOptions = [["system", DICT.themeSystem], ["light", DICT.themeLight], ["dark", DICT.themeDark]];
+  themeOptions.forEach(([value, label]) => {
+    refs.themeSeg.append(el("button", { text: t(label), onclick: async () => {
+      try {
+        const data = await bridgeCall("theme.set", { pref: value });
+        state.theme = data.pref;
+        applyTheme();
+        syncThemeSeg();
+      } catch (ex) {
+        showFeedback(refs.optionsFeedback, ex.message, "err");
+      }
+    } }));
+  });
+  systemCard.append(
+    el("div", { class: "toggle-row" },
+      el("div", { class: "toggle-text" },
+        el("div", { class: "toggle-title", text: t(DICT.themeLabel) }),
+        el("div", { class: "toggle-desc", text: t(DICT.themeDesc) })),
+      refs.themeSeg));
+
   const mouseCard = makeCard(DICT.grpMouse);
   refs.optToggles = {
     easyMouse: mk(DICT.easyMouse, DICT.easyMouseDesc, "easyMouse"),
@@ -674,6 +710,7 @@ function buildOptionsPage(page) {
   refs.optionsFeedback = el("div", { class: "feedback" });
   page.append(systemCard, mouseCard, shareCard, netCard, miscCard, refs.optionsFeedback);
   syncOptionToggles();
+  syncThemeSeg();
 }
 
 function syncOptionToggles() {
@@ -682,6 +719,14 @@ function syncOptionToggles() {
   }
   // 文件传输依赖共享剪贴板（联动同旧界面）。
   refs.optToggles.transferFile.setEnabled(state.shareClipboard);
+}
+
+function syncThemeSeg() {
+  const prefTheme = (state && state.theme) || "system";
+  const order = ["system", "light", "dark"];
+  refs.themeSeg.childNodes.forEach((btn, i) => {
+    btn.classList.toggle("active", order[i] === prefTheme);
+  });
 }
 
 function syncAutoStartHint() {
@@ -959,6 +1004,7 @@ async function init() {
   // 必须重算：state.pref 才是真实偏好（可能不是 system），否则页面
   // 永远按"跟随系统"渲染，语言切换写盘成功但界面纹丝不动。
   applyPref();
+  applyTheme();
   applyStaticTexts();
   setupChrome();
   selectPage("connect");
