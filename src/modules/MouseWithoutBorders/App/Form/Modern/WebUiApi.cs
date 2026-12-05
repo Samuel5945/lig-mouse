@@ -265,6 +265,16 @@ internal static class WebUiApi
             }
         }
 
+        // 手机不占电脑位置：名单里的手机先摘掉，再处理本机占位与空位。
+        List<string> phonesRemoved = matrix.Where(PhoneRegistry.IsPhone).ToList();
+        for (int i = 0; i < matrix.Length; i++)
+        {
+            if (PhoneRegistry.IsPhone(matrix[i]))
+            {
+                matrix[i] = string.Empty;
+            }
+        }
+
         string local = Common.MachineName?.Trim() ?? string.Empty;
         if (!MatrixContains(matrix, local))
         {
@@ -284,7 +294,7 @@ internal static class WebUiApi
         Setting.Values.SaveSettings();
         Common.ReopenSockets(true);
         MachineStuff.SendMachineMatrix();
-        return new { duplicateRemoved, matrix, oneRow };
+        return new { duplicateRemoved, matrix, oneRow, phonesRemoved };
     }
 
     private static object ApplyKey(JObject payload)
@@ -340,6 +350,13 @@ internal static class WebUiApi
         {
             throw new WebUiApiException(
                 I18n.T("这是本机名称，请填写另一台电脑的机器名。", "That's this PC's own name. Enter the other PC's machine name."));
+        }
+
+        if (PhoneRegistry.IsPhone(target))
+        {
+            throw new WebUiApiException(
+                I18n.T($"{target} 是手机端，不占用电脑位置，不需要添加。",
+                       $"{target} is a phone — it doesn't take a PC slot and doesn't need adding."));
         }
 
         // 连接前先把前端可能改过的安全码落盘，避免带着旧安全码发起请求；

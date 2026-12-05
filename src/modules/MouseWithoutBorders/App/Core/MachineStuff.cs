@@ -718,6 +718,11 @@ internal static class MachineStuff
         // There should be no duplicates in machine pool.
         string name = package.MachineName;
 
+        // 手机端只发定向心跳（Des 指向本机），电脑端的心跳/Hello/Awake 一律是 ID.ALL
+        // 广播：据此维护手机名单，并把占着布局位置的手机摘出去（见 PhoneRegistry）。
+        // 必须在下面「已在机器池里直接返回」之前做，否则老手机永远没机会被登记。
+        TrackPhone(package, name);
+
         // a few things happening here:
         // 1) find a matching machine (by name)
         // 2) update its ID and time
@@ -834,6 +839,79 @@ internal static class MachineStuff
 
         UpdateClientSockets("AddToMachinePool");
         return name;
+    }
+
+    /// <summary>
+    /// 按数据包是否广播维护手机名单：定向的在场包（心跳/Hello/Awake）只来自手机端，
+    /// 广播的一定是电脑端。手机占着布局位置时立刻摘除并同步给对端电脑；
+    /// 已登记的名字后来开始广播，则更正为电脑（防止误判固化）。
+    /// </summary>
+    private static void TrackPhone(DATA package, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        try
+        {
+            if (package.Des != ID.ALL)
+            {
+                if (PhoneRegistry.Register(name))
+                {
+                    Logger.Log("Phone registered: " + name.Trim());
+                }
+
+                RemovePhonesFromMatrix(true);
+            }
+            else if (PhoneRegistry.Unregister(name))
+            {
+                Logger.Log("Phone corrected to PC (broadcasts presence): " + name.Trim());
+            }
+        }
+        catch (Exception e)
+        {
+            Logger.Log(e);
+        }
+    }
+
+    /// <summary>
+    /// 把名单里的手机从当前布局里摘掉。返回 true 表示布局有改动（已持久化）；
+    /// syncToPeers 为 true 时把新布局同步给对端电脑，让对方的布局也去掉手机。
+    /// </summary>
+    internal static bool RemovePhonesFromMatrix(bool syncToPeers)
+    {
+        string[] matrix = (string[])MachineMatrix.Clone();
+        if (!RemovePhones(matrix))
+        {
+            return false;
+        }
+
+        Logger.Log("Phone removed from layout, matrix = " + string.Join(",", matrix));
+        MachineMatrix = matrix; // 持久化 + 托盘图标刷新
+        if (syncToPeers)
+        {
+            SendMachineMatrix();
+        }
+
+        return true;
+    }
+
+    /// <summary>把名单里的手机从矩阵里摘掉（原地置空）。返回是否有改动。</summary>
+    private static bool RemovePhones(string[] matrix)
+    {
+        bool changed = false;
+
+        for (int i = 0; i < matrix.Length; i++)
+        {
+            if (PhoneRegistry.IsPhone(matrix[i]))
+            {
+                matrix[i] = string.Empty;
+                changed = true;
+            }
+        }
+
+        return changed;
     }
 
     internal static void UpdateClientSockets(string logHeader)
@@ -966,6 +1044,9 @@ internal static class MachineStuff
                 }
                 else
                 {
+                    // 手机不占布局位置：无论哪条路径写矩阵（入池补位、对端同步、布局页、
+                    // 读设置），都按名单把手机摘掉。原地置空，调用方手里的数组同步生效。
+                    _ = RemovePhones(value);
                     Setting.Values.MachineMatrixString = string.Join(",", mcMatrix = value);
                 }
             }
@@ -1029,6 +1110,13 @@ internal static class MachineStuff
         if (i is > 0 and <= MAX_MACHINE)
         {
             Logger.LogDebug($"matrixIncludedMachine: [{i}]:[{matrixIncludedMachine}]");
+
+            // 对端布局里的手机不采纳：手机不占电脑位置，这一格留空。
+            // 这里直接改缓存数组、不经 setter，所以要自己过滤。
+            if (PhoneRegistry.IsPhone(matrixIncludedMachine))
+            {
+                matrixIncludedMachine = string.Empty;
+            }
 
             MachineMatrix[i - 1] = matrixIncludedMachine;
 

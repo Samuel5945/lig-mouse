@@ -124,6 +124,7 @@ const DICT = {
   reloadLayout: ["从当前配置重新载入", "Reload from current settings"],
   layoutApplied: ["布局已应用，正在重连。", "Layout applied, reconnecting."],
   layoutAppliedDup: ["布局已应用（重复的机器名已忽略），正在重连。", "Layout applied (duplicate names ignored), reconnecting."],
+  layoutPhoneRemoved: ["手机不占电脑位置，已移出：", "Phones don't take PC slots; removed: "],
   layoutNoLocal: ["布局里没有本机（", "This PC ("],
   layoutNoLocalTail: ["），四个位置也都填满了。请留一个位置给本机。", ") isn't in the layout and all four slots are full. Leave a slot for this PC."],
   // 选项页
@@ -633,7 +634,12 @@ async function applyLayout() {
     state.matrix = data.matrix;
     state.oneRow = data.oneRow;
     loadLayoutFromSettings();
-    showFeedback(refs.layoutFeedback, t(data.duplicateRemoved ? DICT.layoutAppliedDup : DICT.layoutApplied), "ok");
+    let message = t(data.duplicateRemoved ? DICT.layoutAppliedDup : DICT.layoutApplied);
+    const phones = data.phonesRemoved || [];
+    if (phones.length) {
+      message += " " + t(DICT.layoutPhoneRemoved) + phones.join("、");
+    }
+    showFeedback(refs.layoutFeedback, message, "ok");
   } catch (ex) {
     showFeedback(refs.layoutFeedback, ex.message, "err");
   }

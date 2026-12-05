@@ -73,6 +73,7 @@ internal static class InitAndCleanup
 
             // MessageBox.Show(machineID.ToString(CultureInfo.CurrentCulture)); // For test
             InitializeMachinePoolFromSettings();
+            MachineStuff.RemovePhonesFromMatrix(false); // 旧版本/上次会话留在布局里的手机，启动即摘掉
 
             Common.MachineName = Common.MachineName.Trim();
             _ = MachineStuff.MachinePool.LearnMachine(Common.MachineName);
