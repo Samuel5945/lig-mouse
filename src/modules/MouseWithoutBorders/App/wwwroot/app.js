@@ -345,8 +345,8 @@ function selectPage(name) {
 
 /* ---------------- 通用控件 ---------------- */
 
-function makeToggle(titleKey, descKey, getValue, onChange, enabled = true) {
-  const input = el("input", { type: "checkbox" });
+function makeToggle(titleKey, descKey, getValue, onChange, enabled = true, feedbackNode = null) {
+  const input = el("input", { type: "checkbox", "aria-label": t(titleKey) });
   input.checked = !!getValue();
   const row = el(
     "div",
@@ -371,7 +371,7 @@ function makeToggle(titleKey, descKey, getValue, onChange, enabled = true) {
         await onChange(input.checked);
       } catch (ex) {
         input.checked = !input.checked; // 失败回滚视觉
-        showFeedback(refs.optionsFeedback, ex.message, "err");
+        showFeedback(feedbackNode || refs.optionsFeedback, ex.message, "err");
       }
     });
   } else {
@@ -393,6 +393,10 @@ function showFeedback(node, text, kind) {
   if (!node) { return; }
   node.textContent = text || "";
   node.className = "feedback" + (kind ? " " + kind : "");
+  if (kind === "err") {
+    // 长页面里出错的操作可能在视口外；只做最小滚动，不改动页面结构。
+    node.scrollIntoView?.({ block: "nearest" });
+  }
   if (text) {
     clearTimeout(node._timer);
     node._timer = setTimeout(() => {
@@ -760,9 +764,12 @@ function buildPointerPage(page) {
 
   // 晃动放大卡
   const shakeCard = makeCard(DICT.shakeCard);
+  refs.pointerFeedback = el("div", { class: "feedback", role: "status", "aria-live": "polite" });
   refs.shakeToggle = makeToggle(DICT.shakeToggle, DICT.shakeDesc, () => p.shakeEnlarge, async (v) => {
     state.pointer = await bridgeCall("pointer.set", { shakeEnlarge: v });
-  });
+    showFeedback(refs.pointerFeedback, "");
+    syncPointerRows();
+  }, true, refs.pointerFeedback);
   shakeCard.append(refs.shakeToggle.row, el("div", { class: "card-row", style: "font-size:12px;color:var(--muted)", text: t(DICT.shakeJudge) }));
   page.append(shakeCard);
 
@@ -780,8 +787,20 @@ function buildPointerPage(page) {
       el("div", { class: "theme-name", text: t(DICT.themeNames[i]) }),
       el("div", { class: "theme-sub", text: t(DICT.themeSubs[i]) }));
     card.addEventListener("click", async () => {
-      state.pointer = await bridgeCall("pointer.set", { theme: i });
-      syncPointerRows();
+      if (i === state.pointer.theme || refs.pointerBusy) { return; }
+      const previous = state.pointer.theme;
+      refs.pointerBusy = true;
+      refs.themeCards.forEach((item) => { item.disabled = true; });
+      showFeedback(refs.pointerFeedback, "");
+      try {
+        state.pointer = await bridgeCall("pointer.set", { theme: i });
+      } catch (ex) {
+        state.pointer.theme = previous;
+        showFeedback(refs.pointerFeedback, ex.message, "err");
+      } finally {
+        refs.pointerBusy = false;
+        syncPointerRows();
+      }
     });
     refs.themeCards.push(card);
     grid.append(card);
@@ -790,23 +809,36 @@ function buildPointerPage(page) {
 
   // 指针大小滑条（对极简/像素主题生效；默认主题跟随系统尺寸）
   refs.scaleRange = el("input", { type: "range", min: "100", max: "300", step: "10" });
-  refs.scaleValue = el("div", { class: "field-label", style: "min-width:44px;text-align:right", text: "" });
+  refs.scaleValue = el("div", { class: "field-label scale-value", text: "" });
   refs.scaleRange.addEventListener("input", () => {
     refs.scaleValue.textContent = refs.scaleRange.value + "%";
   });
   refs.scaleRange.addEventListener("change", async () => {
+    const previous = state.pointer.scale || 100;
+    const requested = Number(refs.scaleRange.value);
+    refs.pointerBusy = true;
+    refs.scaleRange.disabled = true;
+    refs.themeCards.forEach((item) => { item.disabled = true; });
     try {
-      state.pointer = await bridgeCall("pointer.set", { scale: Number(refs.scaleRange.value) });
+      state.pointer = await bridgeCall("pointer.set", { scale: requested });
+      showFeedback(refs.pointerFeedback, "");
     } catch (ex) {
-      showFeedback(refs.optionsFeedback, ex.message, "err");
+      refs.scaleRange.value = previous;
+      refs.scaleValue.textContent = previous + "%";
+      showFeedback(refs.pointerFeedback, ex.message, "err");
+    } finally {
+      refs.pointerBusy = false;
+      syncPointerRows();
     }
   });
+  refs.scaleNote = el("div", { class: "card-row", style: "font-size:12px;color:var(--muted)", text: t(DICT.scaleNote) });
   themeCard.append(
-    el("div", { class: "card-row" },
+    el("div", { class: "card-row scale-row" },
       el("div", { class: "field-label", text: t(DICT.sizeLabel) }),
       refs.scaleRange,
       refs.scaleValue),
-    el("div", { class: "card-row", style: "font-size:12px;color:var(--muted)", text: t(DICT.scaleNote) }));
+    refs.scaleNote,
+    refs.pointerFeedback);
   page.append(themeCard);
 
   // 引导卡
@@ -822,10 +854,21 @@ function buildPointerPage(page) {
 function syncPointerRows() {
   const p = state.pointer;
   refs.shakeToggle.set(p.shakeEnlarge);
-  refs.themeCards.forEach((card, i) => card.classList.toggle("active", i === p.theme));
+  refs.themeCards.forEach((card, i) => {
+    card.classList.toggle("active", i === p.theme);
+    card.disabled = !!refs.pointerBusy;
+    card.setAttribute("aria-pressed", i === p.theme ? "true" : "false");
+  });
   if (refs.scaleRange) {
+    const custom = p.theme !== 0;
+    const scaleEnabled = custom && !refs.pointerBusy;
     refs.scaleRange.value = p.scale || 100;
     refs.scaleValue.textContent = (p.scale || 100) + "%";
+    refs.scaleRange.disabled = !scaleEnabled;
+    refs.scaleRange.setAttribute("aria-label", t(DICT.sizeLabel));
+    refs.scaleRange.setAttribute("aria-disabled", scaleEnabled ? "false" : "true");
+    refs.scaleValue.classList.toggle("disabled", !custom);
+    refs.scaleNote.classList.toggle("disabled", !custom);
   }
 }
 

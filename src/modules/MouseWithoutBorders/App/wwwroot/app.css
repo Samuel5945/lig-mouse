@@ -548,9 +548,14 @@ input { font: inherit; }
   border: 1px solid var(--input-border); border-radius: 10px;
   font: inherit; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s;
 }
-.theme-card:hover { border-color: var(--accent); }
+.theme-card:not(:disabled):hover { border-color: var(--accent); }
 .theme-card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+.theme-card:disabled { cursor: wait; }
 /* 主题预览条：整套 17 角色一张图（透明底），横向铺满卡片 */
 .theme-card img { width: 100%; height: auto; display: block; }
 .theme-card .theme-name { font-size: 13px; font-weight: 600; }
 .theme-card .theme-sub { font-size: 11px; color: var(--text-2); }
+
+/* 默认主题的尺寸由 Windows 控制；禁用只作用于滑条，不淡化整张说明卡。 */
+input[type="range"]:disabled { cursor: not-allowed; opacity: 0.45; }
+.field-label.disabled, .card-row.disabled { color: var(--muted); }

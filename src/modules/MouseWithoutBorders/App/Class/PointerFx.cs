@@ -37,7 +37,7 @@ internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
     private const string ThemeFolder = "cursors";
-    private const int AssetVersion = 1;      // 资源内容变了就 +1，强制重新解包
+    private const int AssetVersion = 2;      // 资源内容变了就 +1，强制重新解包
 
     // ---------- 主题 ----------
 
@@ -267,6 +267,7 @@ internal static class PointerFx
         }
 
         int applied = 0;
+        bool hardEdge = value == ThemePixel;
         foreach ((int id, string file) in Roles)
         {
             string path = Path.Combine(dir, file);
@@ -275,23 +276,39 @@ internal static class PointerFx
                 continue;
             }
 
+            // 母版按目标尺寸重新光栅化后再加载，避免系统拉伸母版造成发虚；
+            // 合成失败时退回直接加载母版（旧行为）。
+            string loadPath = CursorSynth.TrySynthesize(path, BaseArrowPx, hardEdge, SynthDir(value)) ?? path;
+
             // .cur/.ani 都直接按目标尺寸加载（系统缩放器热点等比、画质干净）；
             // 不能用 Cursor.DrawStretched 重绘——它对 alpha 位图做抖动，放大后
             // 出现斜线阴影/网点伪影（用户实测打回过一次）
-            IntPtr handle = LoadImage(IntPtr.Zero, path, IMAGE_CURSOR, BaseArrowPx, BaseArrowPx, LR_LOADFROMFILE);
+            IntPtr handle = LoadImage(IntPtr.Zero, loadPath, IMAGE_CURSOR, BaseArrowPx, BaseArrowPx, LR_LOADFROMFILE);
             if (handle == IntPtr.Zero)
             {
                 Core.Logger.Log($"PointerFx: LoadCursorFromFile failed: {file}");
                 continue;
             }
 
-            ReplaceCursor(id, handle);
-            applied++;
+            if (ReplaceCursor(id, handle))
+            {
+                applied++;
+            }
         }
 
-        systemCursorsReset = applied > 0;
+        // 重应用失败不会把旧主题变回去：只要以前替换过，就保留还原闸门；
+        // 只有 RestoreSchemeCursors 真正完成全量还原后才清除它。
+        if (applied > 0)
+        {
+            systemCursorsReset = true;
+        }
+
         Core.Logger.Log($"PointerFx: theme {value} applied, {applied}/{Roles.Length} roles, scale={scalePercent}%");
     }
+
+    /// <summary>按目标尺寸合成出的单尺寸光标缓存目录。</summary>
+    private static string SynthDir(int value) =>
+        Path.Combine(I18n.GetDirectory(), ThemeFolder, ThemeSlug(value) + "-rt");
 
     /// <summary>把内嵌的 .cur/.ani 解到设置目录，返回目录；失败返回 null。</summary>
     private static string EnsureThemeDir(int value)
@@ -356,7 +373,7 @@ internal static class PointerFx
     /// <summary>当前 scalePercent 下的基础光标物理边长（注册表基准 × DPI × 用户缩放）。
     /// scale=100 即与系统指针默认尺寸一致。</summary>
     private static int BaseArrowPx =>
-        Math.Max(16, (int)(cursorBasePx * dpiScale) * scalePercent / 100);
+        Math.Max(16, (int)(cursorBasePx * dpiScale) * (theme == ThemeSystem ? 100 : scalePercent) / 100);
 
     /// <summary>注册表方案里某角色的光标文件路径；相对路径按 Windows 目录解析。</summary>
     private static string GetRegistryCursorPath(string valueName)
@@ -383,10 +400,11 @@ internal static class PointerFx
         }
     }
 
-    /// <summary>晃动放大：只放大箭头，用完由 ReapplyBase/ExitZoom 还原。
-    /// 一律从光标文件放大（默认主题用注册表方案的 Arrow 文件），绝不从光标槽
-    /// 取现成句柄——槽位可能残留上一轮放大结果，链式放大只会越滚越大。</summary>
-    private static void ApplyThemeZoom(int percent)
+    /// <summary>按百分比从原始文件加载箭头：放大与还原共用。
+    /// 默认主题用注册表方案的 Arrow 文件，绝不从光标槽取现成句柄——
+    /// 槽位可能残留上一轮放大结果，链式放大只会越滚越大。
+    /// percent=100 时恢复主题/系统的基础箭头，不重载其他角色（尤其 .ani）。</summary>
+    private static bool ApplyArrow(int percent)
     {
         string path = theme == ThemeSystem
             ? GetRegistryCursorPath("Arrow") ?? Path.Combine(
@@ -394,16 +412,29 @@ internal static class PointerFx
             : Path.Combine(EnsureThemeDir(theme) ?? string.Empty, "Arrow.cur");
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
-            return;
+            return false;
         }
 
         int size = Math.Max(BaseArrowPx, Math.Min(MaxZoomPx, BaseArrowPx * percent / 100));
-        IntPtr handle = LoadScaledCursor(path, size);
-        if (handle != IntPtr.Zero)
+
+        // 自制主题同样按目标尺寸重新光栅化；默认主题保持直接加载系统方案文件。
+        string loadPath = theme == ThemeSystem
+            ? path
+            : CursorSynth.TrySynthesize(path, size, theme == ThemePixel, SynthDir(theme)) ?? path;
+
+        IntPtr handle = LoadScaledCursor(loadPath, size);
+        if (handle == IntPtr.Zero)
         {
-            ReplaceCursor(RoleId.Arrow, handle);
-            systemCursorsReset = true; // 默认主题下放大同样动过系统光标，放行 ExitZoom 的还原闸门
+            return false;
         }
+
+        bool replaced = ReplaceCursor(RoleId.Arrow, handle);
+        if (replaced)
+        {
+            systemCursorsReset = true; // 默认主题下放大同样动过系统光标，放行退出时的还原闸门
+        }
+
+        return replaced;
     }
 
     /// <summary>按目标尺寸直接加载光标文件（LoadImage 系统缩放：热点等比、画质干净）。
@@ -475,15 +506,15 @@ internal static class PointerFx
         }
     }
 
-    private static void ReplaceCursor(int roleId, IntPtr hCursor)
+    private static bool ReplaceCursor(int roleId, IntPtr hCursor)
     {
         if (hCursor == IntPtr.Zero)
         {
-            return;
+            return false;
         }
 
-        // SetSystemCursor 会接管并销毁传入的句柄，不需要（也不能）再 DestroyIcon。
-        _ = SetSystemCursor(hCursor, roleId);
+        // SetSystemCursor 接管光标句柄，不能再 DestroyCursor（失败路径也避免重复释放）。
+        return SetSystemCursor(hCursor, roleId);
     }
 
     // 还原用角色表：注册表方案值名（缺省时用 Windows 自带光标文件兜底）。
@@ -564,7 +595,8 @@ internal static class PointerFx
 
             Core.Logger.Log($"PointerFx: restored {restored}/{RestoreRoles.Length} roles from scheme files ({restorePx}px)");
 
-            systemCursorsReset = false;
+            // 有角色加载失败时保留标记，下次切默认/退出仍会再尝试，避免永久跳过恢复。
+            systemCursorsReset = restored < RestoreRoles.Length;
         }
     }
 
@@ -628,6 +660,7 @@ internal static class PointerFx
         int swingAccum = 0;     // 当前方向的累计位移
         long swingStart = Environment.TickCount;   // 当前方向段的起点（算摆速用）
         long lastFlipTime = Environment.TickCount;
+        long lastMoveTime = lastFlipTime; // 任意方向的有效移动；放大后据此判断是否真正停下
         long chainNet = 0;      // 合格链条内带符号位移和：真晃动原地往返，应≈0
         long chainTotal = 0;    // 合格链条内位移总量
 
@@ -639,9 +672,16 @@ internal static class PointerFx
                 if (GetCursorPos(out POINT p))
                 {
                     int dx = p.X - last.X;
+                    int dy = p.Y - last.Y;
                     last = p;
 
                     long now = Environment.TickCount;
+
+                    // 任意方向的实际移动都推迟闲置还原；摆动识别仍只看 X 位移。
+                    if (Math.Abs(dx) >= 3 || Math.Abs(dy) >= 3)
+                    {
+                        lastMoveTime = now;
+                    }
 
                     if (Math.Abs(dx) >= 3)
                     {
@@ -709,7 +749,7 @@ internal static class PointerFx
                         }
                     }
 
-                    if (zoomState == 1 && now - lastFlipTime > IdleRestoreMs)
+                    if (zoomState == 1 && now - lastMoveTime > IdleRestoreMs)
                     {
                         swings = 0;
                         swingAccum = 0;
@@ -741,7 +781,7 @@ internal static class PointerFx
 
             zoomState = 1;
             Core.Logger.Log($"PointerFx: shake detected -> zoom {ShakeScaleBoost}%");
-            ApplyThemeZoom(ShakeScaleBoost);
+            ApplyArrow(ShakeScaleBoost);
         }
     }
 
@@ -755,14 +795,13 @@ internal static class PointerFx
             }
 
             zoomState = 0;
-            if (theme != ThemeSystem)
-            {
-                ApplyTheme(theme);
-            }
-            else
-            {
-                RestoreOriginals();
-            }
+
+            // 只换箭头即可还原晃动放大；其余 16 个角色没有被放大，
+            // 全量重载会反复重建等待/后台动画，还可能打断当前动画帧。
+            ApplyArrow(100);
+
+            // 保留 systemCursorsReset：退出/切默认时仍做一次全量校验，
+            // 也能兜住本次箭头加载失败或此前某个角色还原失败的情况。
         }
     }
 
