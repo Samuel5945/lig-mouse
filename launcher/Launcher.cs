@@ -13,7 +13,7 @@ internal static class Launcher
 {
     private const string PayloadResource = "payload.zip";
     // 仅作日志展示的构建标签；安装判定已改为 payload 内容哈希（PayloadHash），两机出包不再需要协调版本号。
-    private const string PayloadVersion = "2026.11.29.1";
+    private const string PayloadVersion = "2026.12.05.1";
     private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
     private const string MainProcessName = "PowerToys.MouseWithoutBorders";
     private const int WM_SHOW_SETTINGS_FORM = 0x406;

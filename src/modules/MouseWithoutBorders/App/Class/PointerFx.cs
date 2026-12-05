@@ -37,7 +37,7 @@ internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
     private const string ThemeFolder = "cursors";
-    private const int AssetVersion = 2;      // 资源内容变了就 +1，强制重新解包
+    private const int AssetVersion = 5;      // 资源内容变了就 +1，强制重新解包
 
     // ---------- 主题 ----------
 
