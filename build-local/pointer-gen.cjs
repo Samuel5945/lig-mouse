@@ -3,11 +3,12 @@
 //   POINTER_GEN_OUT=<目录>  只写该目录（验证用），不碰仓库文件
 //
 // 造型全部用有符号距离场（SDF）描述，32 单位坐标系：
-//   - 极简主题：抗锯齿渲染（1px 解析 AA），外圈纸白 + 墨线 + 纸白填充；
 //   - 像素主题：顶点吸附到像素网格、墨线宽度取整、硬边无抗锯齿；手型一族（Hand /
 //     Pin / Person）例外，直接按 32 网格手绘像素画；
 //   任何尺寸都由同一份造型直接生成，边缘天然干净，不存在发虚外晕与透明破洞。
-// 产出：内嵌母版（极简 256px / 像素 32px）、dist 下完整 8 档套装、设置页预览图。
+// 产出：内嵌母版（像素 32px）、dist 下完整 8 档套装、设置页预览图。
+// 猫咪主题是 AI 位图，母版由 cursor-theme-chibi-combo 工程生成后直接放进
+// Assets/Cursors/chibi/，不经过本脚本。
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -21,16 +22,15 @@ const reportFile = outRoot ? path.join(outRoot, 'report.json') : path.join(repo,
 
 const ORDER = ['Arrow.cur', 'IBeam.cur', 'Hand.cur', 'Wait.ani', 'AppStarting.ani', 'Crosshair.cur', 'No.cur', 'NWPen.cur', 'Help.cur', 'Person.cur', 'Pin.cur', 'UpArrow.cur', 'SizeNS.cur', 'SizeWE.cur', 'SizeNWSE.cur', 'SizeNESW.cur', 'SizeAll.cur'];
 const FULL_SIZES = [32, 48, 64, 96, 128, 160, 192, 256];
-const MASTER_SIZES = { minimal: [32, 64, 128, 256], pixel: [32] };
+const MASTER_SIZES = { pixel: [32] };
 const PREVIEW = { cell: 144, icon: 128, cols: 6 };
 
 const THEME = {
   // minInkPx：小尺寸下墨线至少这么宽（px），否则斜边上没有全深像素，描边会发灰
-  minimal: { ink: [15, 18, 23], paper: [255, 255, 255], accent: [150, 152, 155], rim: 1.2, inkW: 1.35, minInkPx: 2.0, aa: true },
   pixel: { ink: [20, 20, 28], paper: [255, 255, 255], accent: [255, 163, 0], rim: 0, inkW: 1.0, minInkPx: 1.0, aa: false },
 };
-const FRAMES = { minimal: { Wait: 12, AppStarting: 12 }, pixel: { Wait: 8, AppStarting: 8 } };
-const RATE = { minimal: 4, pixel: 7 };
+const FRAMES = { pixel: { Wait: 8, AppStarting: 8 } };
+const RATE = { pixel: 7 };
 
 /* ---------------- PNG ---------------- */
 const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -608,7 +608,7 @@ function metrics(rgba, S) {
 
 /* ---------------- 主流程 ---------------- */
 const report = { generated: new Date().toISOString(), themes: {} };
-for (const theme of ['minimal', 'pixel']) {
+for (const theme of ['pixel']) {
   const th = THEME[theme];
   const outDir = path.join(curRoot, theme);
   const fullDir = path.join(fullSetDir, theme);

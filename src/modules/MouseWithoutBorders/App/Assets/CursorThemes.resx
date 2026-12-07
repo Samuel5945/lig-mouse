@@ -12,56 +12,56 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="minimal/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\AppStarting.ani;System.Byte[], mscorlib</value>
+  <data name="chibi/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\AppStarting.ani;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/Arrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\Arrow.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/Arrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\Arrow.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/Crosshair.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\Crosshair.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/Crosshair.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\Crosshair.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/Hand.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\Hand.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/Hand.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\Hand.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/Help.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\Help.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/Help.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\Help.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/IBeam.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\IBeam.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/IBeam.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\IBeam.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/NWPen.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\NWPen.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/NWPen.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\NWPen.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/No.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\No.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/No.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\No.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/Person.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\Person.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/Person.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\Person.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/Pin.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\Pin.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/Pin.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\Pin.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/SizeAll.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\SizeAll.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/SizeAll.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\SizeAll.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/SizeNESW.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\SizeNESW.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/SizeNESW.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\SizeNESW.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/SizeNS.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\SizeNS.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/SizeNS.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\SizeNS.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/SizeNWSE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\SizeNWSE.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/SizeNWSE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\SizeNWSE.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/SizeWE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\SizeWE.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/SizeWE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\SizeWE.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/UpArrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\UpArrow.cur;System.Byte[], mscorlib</value>
+  <data name="chibi/UpArrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\UpArrow.cur;System.Byte[], mscorlib</value>
   </data>
-  <data name="minimal/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>Cursors\minimal\Wait.ani;System.Byte[], mscorlib</value>
+  <data name="chibi/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\chibi\Wait.ani;System.Byte[], mscorlib</value>
   </data>
   <data name="pixel/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>Cursors\pixel\AppStarting.ani;System.Byte[], mscorlib</value>

@@ -185,15 +185,15 @@ const DICT = {
   shakeJudge: ["判定：快速原地左右甩动（摆幅大、速度快、来回往返）。缓慢平移或来回拖滑块不会触发。", "Trigger: fast in-place left-right shaking (wide, fast, back-and-forth). Slow panning or scrubbing won't trigger it."],
   themeCard: ["指针主题", "Pointer theme"],
   themeDesc: ["整套替换系统指针：箭头、文本、调整、忙碌沙漏全部跟随所选风格；选「默认」或退出无界鼠标即还原系统指针。", "Replaces the whole system cursor set — arrow, text, resize and busy cursors follow the chosen style. Pick Default or exit the app to restore the system pointers."],
-  themeNames: [["默认", "Default"], ["极简", "Minimal"], ["像素", "Pixel"]],
-  themeSubs: [["系统原样", "System"], ["墨线 + 纸白", "Ink + paper"], ["32px 网格", "32px grid"]],
+  themeNames: [["默认", "Default"], ["猫咪", "Chibi"], ["像素", "Pixel"]],
+  themeSubs: [["系统原样", "System"], ["Q 版猫 + 指针", "Chibi cat"], ["32px 网格", "32px grid"]],
   sizeLabel: ["指针大小", "Pointer size"],
-  scaleNote: ["100% 即与系统指针一样大，最大 300%；对「极简 / 像素」主题生效，「默认」始终跟随系统。", "100% matches the system pointer size, up to 300%; applies to Minimal / Pixel themes, Default always follows the system."],
+  scaleNote: ["100% 即与系统指针一样大，最大 300%；对「猫咪 / 像素」主题生效，「默认」始终跟随系统。", "100% matches the system pointer size, up to 300%; applies to Chibi / Pixel themes, Default always follows the system."],
   guideCard: ["使用引导", "Guide"],
   guideLines: [
     ["1. 打开上面的「快速晃动时临时放大指针」，在屏幕上快速左右甩动鼠标试试看。", "1. Turn on shake-to-zoom above, then shake the pointer quickly left and right on screen to try it."],
     ["2. 用手机控制电脑时，在触控板上快速左右滑动即可触发，不用满屏找指针。", "2. When controlling the PC from the phone, just swipe left and right quickly on the touchpad — no need to hunt for the pointer."],
-    ["3. 「指针主题」点一下即时生效：默认 / 极简 / 像素，切换后鼠标移到别处看一眼即可。", "3. Pointer theme applies instantly: Default / Minimal / Pixel — just move the pointer somewhere to see it."],
+    ["3. 「指针主题」点一下即时生效：默认 / 猫咪 / 像素，切换后鼠标移到别处看一眼即可。", "3. Pointer theme applies instantly: Default / Chibi / Pixel — just move the pointer somewhere to see it."],
     ["4. 选「默认」会立刻还原系统指针；关闭程序时无论选哪套主题都会还原，不会留在系统里。", "4. Choosing Default restores the system pointers immediately; exiting the app always restores them too, so nothing is left behind."],
     ["5. 若程序异常退出导致指针没有还原，重新打开一次无界鼠标即可恢复。", "5. If the app exits abnormally and leaves a custom pointer behind, simply start Boundless Mouse once more to restore it."],
   ],
@@ -752,7 +752,7 @@ function syncAutoStartHint() {
 // 静态资源在 wwwroot/assets/，透明底，浏览器缩放展示）
 const THEME_PREVIEWS = [
   "assets/theme-preview-system.png",
-  "assets/theme-preview-minimal.png",
+  "assets/theme-preview-chibi.png",
   "assets/theme-preview-pixel.png",
 ];
 // WebView2 对静态资源走启发式缓存，更新 PNG 后 URL 不变会命中旧图——
@@ -813,7 +813,7 @@ function buildPointerPage(page) {
   });
   themeCard.append(el("div", { class: "card-row" }, grid));
 
-  // 指针大小滑条（对极简/像素主题生效；默认主题跟随系统尺寸）
+  // 指针大小滑条（对猫咪/像素主题生效；默认主题跟随系统尺寸）
   refs.scaleRange = el("input", { type: "range", min: "100", max: "300", step: "10" });
   refs.scaleValue = el("div", { class: "field-label scale-value", text: "" });
   refs.scaleRange.addEventListener("input", () => {

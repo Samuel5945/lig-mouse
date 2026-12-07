@@ -10,7 +10,7 @@
 //       命中后把系统指针临时放大（SetSystemCursor），停下约 1.2 秒自动还原。
 //       手机触控板快速左右滑动同样触发（注入的 SendInput 移动同样会体现在
 //       GetCursorPos 里）。
-//     - 指针主题：默认 / 极简克制 / 像素复古。两套主题的 .cur/.ani 随程序内嵌
+//     - 指针主题：默认 / 猫咪 / 像素复古。两套主题的 .cur/.ani 随程序内嵌
 //       （Assets\CursorThemes.resx -> 字节数组），首次使用时解包到设置目录，
 //       再对 17 个 OCR 角色逐个 LoadCursorFromFile + SetSystemCursor。
 //     - 退出/切默认时按注册表方案文件还原全套系统光标（SPI_SETCURSORS 在本机失效）；
@@ -37,12 +37,12 @@ internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
     private const string ThemeFolder = "cursors";
-    private const int AssetVersion = 5;      // 资源内容变了就 +1，强制重新解包
+    private const int AssetVersion = 6;      // 资源内容变了就 +1，强制重新解包
 
     // ---------- 主题 ----------
 
     internal const int ThemeSystem = 0;
-    internal const int ThemeMinimal = 1;
+    internal const int ThemeChibi = 1;
     internal const int ThemePixel = 2;
     internal const int ThemeCount = 3;
 
@@ -62,7 +62,7 @@ internal static class PointerFx
     internal static bool ShakeEnlarge => shakeEnlarge;
 
     /// <summary>主题 -> 资源子目录名。</summary>
-    private static string ThemeSlug(int value) => value == ThemePixel ? "pixel" : "minimal";
+    private static string ThemeSlug(int value) => value == ThemePixel ? "pixel" : "chibi";
 
     /// <summary>OCR id 与主题文件名的一一对应（Busy 没有独立 OCR id，不参与替换）。</summary>
     private static readonly (int Id, string File)[] Roles =
@@ -211,7 +211,7 @@ internal static class PointerFx
 
     internal static int Style => ThemeSystem;
 
-    internal static void SetBeautify(bool on) => SetTheme(on ? ThemeMinimal : ThemeSystem);
+    internal static void SetBeautify(bool on) => SetTheme(on ? ThemeChibi : ThemeSystem);
 
     internal static void SetScalePercent(int value)
     {
@@ -838,10 +838,10 @@ internal static class PointerFx
 
                         break;
                     case "beautify":
-                        // 旧版只有「美化开/关」一个开关：曾经开过的用户迁移到极简主题
+                        // 旧版只有「美化开/关」一个开关：曾经开过的用户迁移到主题 1
                         if (val == "1")
                         {
-                            theme = ThemeMinimal;
+                            theme = ThemeChibi;
                         }
 
                         migrated = true;

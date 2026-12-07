@@ -96,8 +96,8 @@ function Get-SchemeFile($entry) {
     return $null
 }
 
-# theme strips: native 32px art, single resample to display size
-foreach ($slug in @('minimal', 'pixel')) {
+# theme strips: native art, single resample to display size
+foreach ($slug in @('chibi', 'pixel')) {
     $interp = if ($slug -eq 'pixel') { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor }
               else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic }
     $paths = @()
