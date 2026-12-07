@@ -63,6 +63,57 @@
   <data name="chibi/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>Cursors\chibi\Wait.ani;System.Byte[], mscorlib</value>
   </data>
+  <data name="frog/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\AppStarting.ani;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/Arrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\Arrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/Crosshair.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\Crosshair.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/Hand.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\Hand.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/Help.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\Help.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/IBeam.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\IBeam.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/NWPen.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\NWPen.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/No.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\No.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/Person.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\Person.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/Pin.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\Pin.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/SizeAll.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\SizeAll.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/SizeNESW.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\SizeNESW.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/SizeNS.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\SizeNS.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/SizeNWSE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\SizeNWSE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/SizeWE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\SizeWE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/UpArrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\UpArrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="frog/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\frog\Wait.ani;System.Byte[], mscorlib</value>
+  </data>
   <data name="pixel/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>Cursors\pixel\AppStarting.ani;System.Byte[], mscorlib</value>
   </data>
