@@ -10,6 +10,7 @@
 //     2009-... modified by Truong Do (TruongDo).
 //     2023- Included in PowerToys.
 // </history>
+using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -187,21 +188,35 @@ namespace MouseWithoutBorders.Class
             Logger.LogDebug(log);
         }
 
-        // Md.X, Md.Y is from 0 to 65535
+        /// <summary>
+        /// 坐标契约：0..65535 是「整个虚拟桌面」的比例值，不是主屏。
+        /// 注入时必须带 MOUSEEVENTF_VIRTUALDESK——否则系统只把 0..65535 映射到主屏，
+        /// 对端只要挂了扩展屏或虚拟屏（串流/投屏的 IDD 显示器），指针就会在走过
+        /// 一半行程后撞到主屏右边缘钉死，怎么推都出不去。
+        /// </summary>
+        private const int UniversalMax = 65535;
+
+        private static int ClampUniversal(long value) => value < 0 ? 0 : (value > UniversalMax ? UniversalMax : (int)value);
+
+        /// <summary>虚拟桌面像素坐标 -> 0..65535 比例值（按整块桌面归一，含负原点）。</summary>
+        private static void DesktopPixelToUniversal(int x, int y, out int ux, out int uy)
+        {
+            MyRectangle db = MachineStuff.DesktopBounds;   // 单次快照，避免显示变更时读到撕裂的矩形
+            int w = Math.Max(1, db.Right - db.Left);
+            int h = Math.Max(1, db.Bottom - db.Top);
+            ux = ClampUniversal(((long)(x - db.Left) * UniversalMax + (w / 2)) / w);
+            uy = ClampUniversal(((long)(y - db.Top) * UniversalMax + (h / 2)) / h);
+        }
+
+        // Md.X, Md.Y is from 0 to 65535 (整个虚拟桌面的比例值)
         internal static uint SendMouse(MOUSEDATA md)
         {
             uint rv = 0;
             NativeMethods.INPUT mouse_input = default;
 
-            long w65535 = (MachineStuff.DesktopBounds.Right - MachineStuff.DesktopBounds.Left) * 65535 / Common.ScreenWidth;
-            long h65535 = (MachineStuff.DesktopBounds.Bottom - MachineStuff.DesktopBounds.Top) * 65535 / Common.ScreenHeight;
-            long l65535 = MachineStuff.DesktopBounds.Left * 65535 / Common.ScreenWidth;
-            long t65535 = MachineStuff.DesktopBounds.Top * 65535 / Common.ScreenHeight;
             mouse_input.type = 0;
-            long dx = (md.X * w65535 / 65535) + l65535;
-            long dy = (md.Y * h65535 / 65535) + t65535;
-            mouse_input.mi.dx = (int)dx;
-            mouse_input.mi.dy = (int)dy;
+            mouse_input.mi.dx = ClampUniversal(md.X);
+            mouse_input.mi.dy = ClampUniversal(md.Y);
             mouse_input.mi.mouseData = md.WheelDelta;
 
             if (md.dwFlags != WM.WM_MOUSEMOVE)
@@ -212,7 +227,7 @@ namespace MouseWithoutBorders.Class
             switch (md.dwFlags)
             {
                 case WM.WM_MOUSEMOVE:
-                    mouse_input.mi.dwFlags |= (int)(NativeMethods.MOUSEEVENTF.MOVE | NativeMethods.MOUSEEVENTF.ABSOLUTE);
+                    mouse_input.mi.dwFlags |= (int)(NativeMethods.MOUSEEVENTF.MOVE | NativeMethods.MOUSEEVENTF.ABSOLUTE | NativeMethods.MOUSEEVENTF.VIRTUALDESK);
                     break;
                 case WM.WM_LBUTTONDOWN:
                     mouse_input.mi.dwFlags |= (int)NativeMethods.MOUSEEVENTF.LEFTDOWN;
@@ -263,23 +278,18 @@ namespace MouseWithoutBorders.Class
             return rv;
         }
 
+        /// <summary>x, y 是 0..65535 的整桌面比例值（见坐标契约）。</summary>
         internal static void MoveMouseEx(int x, int y)
         {
             NativeMethods.INPUT mouse_input = default;
 
-            long w65535 = (MachineStuff.DesktopBounds.Right - MachineStuff.DesktopBounds.Left) * 65535 / Common.ScreenWidth;
-            long h65535 = (MachineStuff.DesktopBounds.Bottom - MachineStuff.DesktopBounds.Top) * 65535 / Common.ScreenHeight;
-            long l65535 = MachineStuff.DesktopBounds.Left * 65535 / Common.ScreenWidth;
-            long t65535 = MachineStuff.DesktopBounds.Top * 65535 / Common.ScreenHeight;
             mouse_input.type = 0;
-            long dx = (x * w65535 / 65535) + l65535;
-            long dy = (y * h65535 / 65535) + t65535;
-            mouse_input.mi.dx = (int)dx;
-            mouse_input.mi.dy = (int)dy;
+            mouse_input.mi.dx = ClampUniversal(x);
+            mouse_input.mi.dy = ClampUniversal(y);
 
             Logger.LogDebug($"InputSimulation.MoveMouseEx: x = {x}, y = {y}.");
 
-            mouse_input.mi.dwFlags |= (int)(NativeMethods.MOUSEEVENTF.MOVE | NativeMethods.MOUSEEVENTF.ABSOLUTE);
+            mouse_input.mi.dwFlags |= (int)(NativeMethods.MOUSEEVENTF.MOVE | NativeMethods.MOUSEEVENTF.ABSOLUTE | NativeMethods.MOUSEEVENTF.VIRTUALDESK);
 
             Common.DoSomethingInTheInputSimulationThread(() =>
             {
@@ -288,26 +298,24 @@ namespace MouseWithoutBorders.Class
             });
         }
 
-        // x, y is in pixel
+        // x, y is in pixel (虚拟桌面坐标，可为负)
         internal static void MoveMouse(int x, int y)
         {
             // Common.Log("Mouse move: " + x.ToString(CultureInfo.CurrentCulture) + "," + y.ToString(CultureInfo.CurrentCulture));
-            NativeMethods.INPUT mouse_input = default;
-            mouse_input.type = 0;
-            mouse_input.mi.dx = x * 65535 / Common.ScreenWidth;
-            mouse_input.mi.dy = y * 65535 / Common.ScreenHeight;
-            mouse_input.mi.mouseData = 0;
-            mouse_input.mi.dwFlags = (int)(NativeMethods.MOUSEEVENTF.MOVE | NativeMethods.MOUSEEVENTF.ABSOLUTE);
+            // 像素坐标先按整块桌面归一，再交给 MoveMouseEx 注入：直接 x * 65535 / 主屏宽
+            // 在扩展屏上会溢出（> 65535 被系统夹到右边缘）或变负（< 0 夹到左边缘）。
+            DesktopPixelToUniversal(x, y, out int ux, out int uy);
 
-            Logger.LogDebug($"InputSimulation.MoveMouse: x = {x}, y = {y}.");
+            Logger.LogDebug($"InputSimulation.MoveMouse: x = {x}, y = {y} -> {ux}, {uy}.");
 
-            Common.DoSomethingInTheInputSimulationThread(() =>
-            {
-                InputHook.RealData = false;
-                SendInputEx(mouse_input);
+            MoveMouseEx(ux, uy);
+        }
 
-                // NativeMethods.SetCursorPos(x, y);
-            });
+        /// <summary>按虚拟桌面像素坐标发送鼠标事件（按钮/滚轮同样适用，dwFlags 为原样透传）。</summary>
+        internal static uint SendMouseAtPixel(int x, int y, int dwFlags, int wheelDelta)
+        {
+            DesktopPixelToUniversal(x, y, out int ux, out int uy);
+            return SendMouse(new MOUSEDATA { X = ux, Y = uy, dwFlags = dwFlags, WheelDelta = wheelDelta });
         }
 
         // dx, dy is in pixel, relative

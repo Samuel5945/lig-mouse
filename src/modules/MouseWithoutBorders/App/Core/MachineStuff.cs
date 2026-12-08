@@ -70,7 +70,7 @@ internal static class MachineStuff
         set => MachineStuff.newDesMachineID = value;
     }
 
-    internal static MyRectangle DesktopBounds => MachineStuff.desktopBounds;
+    internal static MyRectangle DesktopBounds => Volatile.Read(ref desktopBounds);
 
 #if OLD_VERSION
     static bool MoveToMyNeighbourIfNeeded(int x, int y)
@@ -233,24 +233,30 @@ internal static class MachineStuff
             }
         }
 
+        // 单次快照：显示变更（串流启动/虚拟屏热插拔）时 desktopBounds 会被整体换掉，
+        // 分四次读字段会读到「旧 Left + 新 Right」的撕裂矩形，边缘判定瞬间乱掉。
+        MyRectangle db = DesktopBounds;
+        MyRectangle pb = primaryScreenBounds;
+
         /* If Mouse is moving in the controller machine and this method is called by the controller machine.
          * Or if Mouse is moving in the controlled machine and this method is called by the controlled machine and Setting.Values.MoveMouseRelative.
          * */
         if (desMachineID == Common.MachineID)
         {
-            if (x < desktopBounds.Left + SKIP_PIXELS)
+            // 只有真的贴到某块显示器的边才切：包围盒的边在错位布局下可能是空白。
+            if (x < db.Left + SKIP_PIXELS && WinAPI.IsOnMonitorEdge(x, y, WinAPI.DesktopEdge.Left))
             {
                 return MoveLeft(x, y);
             }
-            else if (x >= desktopBounds.Right - SKIP_PIXELS)
+            else if (x >= db.Right - SKIP_PIXELS && WinAPI.IsOnMonitorEdge(x, y, WinAPI.DesktopEdge.Right))
             {
                 return MoveRight(x, y);
             }
-            else if (y < desktopBounds.Top + SKIP_PIXELS)
+            else if (y < db.Top + SKIP_PIXELS && WinAPI.IsOnMonitorEdge(x, y, WinAPI.DesktopEdge.Top))
             {
                 return MoveUp(x, y);
             }
-            else if (y >= desktopBounds.Bottom - SKIP_PIXELS)
+            else if (y >= db.Bottom - SKIP_PIXELS && WinAPI.IsOnMonitorEdge(x, y, WinAPI.DesktopEdge.Bottom))
             {
                 return MoveDown(x, y);
             }
@@ -261,19 +267,19 @@ internal static class MachineStuff
          * */
         else
         {
-            if (x < primaryScreenBounds.Left + SKIP_PIXELS)
+            if (x < pb.Left + SKIP_PIXELS)
             {
                 return MoveLeft(x, y);
             }
-            else if (x >= primaryScreenBounds.Right - SKIP_PIXELS)
+            else if (x >= pb.Right - SKIP_PIXELS)
             {
                 return MoveRight(x, y);
             }
-            else if (y < primaryScreenBounds.Top + SKIP_PIXELS)
+            else if (y < pb.Top + SKIP_PIXELS)
             {
                 return MoveUp(x, y);
             }
-            else if (y >= primaryScreenBounds.Bottom - SKIP_PIXELS)
+            else if (y >= pb.Bottom - SKIP_PIXELS)
             {
                 return MoveDown(x, y);
             }

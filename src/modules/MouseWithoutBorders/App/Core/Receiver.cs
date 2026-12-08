@@ -171,10 +171,11 @@ internal static class Receiver
                         }
                         else
                         {
+                            // 点击/滚轮要落在指针当前位置：lastXY 是虚拟桌面像素坐标，
+                            // 直接交给像素入口一次归一到整块桌面。原来先按主屏归一、
+                            // 再由 SendMouse 按桌面缩放一次——多屏下是二次缩放，点击瞬间指针会跳。
                             _ = NativeMethods.GetCursorPos(ref lastXY);
-                            package.Md.X = lastXY.X * 65535 / Common.screenWidth;
-                            package.Md.Y = lastXY.Y * 65535 / Common.screenHeight;
-                            _ = InputSimulation.SendMouse(package.Md);
+                            _ = InputSimulation.SendMouseAtPixel(lastXY.X, lastXY.Y, package.Md.dwFlags, package.Md.WheelDelta);
                         }
                     }
                     else

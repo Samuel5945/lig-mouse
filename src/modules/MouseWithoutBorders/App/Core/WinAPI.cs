@@ -40,6 +40,13 @@ internal static class WinAPI
 
     internal static readonly List<Point> SensitivePoints = new();
 
+    /// <summary>各显示器的物理矩形（虚拟桌面坐标）。边缘判定要用它区分
+    /// 「真的贴到某块屏的边」和「落在包围盒边缘的空白处」——扩展屏摆成 L 形/
+    /// 错位时两者完全不同，后者永远碰不到。</summary>
+    internal static readonly List<Rectangle> MonitorRects = new();
+
+    private const uint MONITORINFOF_PRIMARY = 0x1;
+
     private static bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref NativeMethods.RECT lprcMonitor, IntPtr dwData)
     {
         // lprcMonitor is wrong!!! => using GetMonitorInfo(...)
@@ -67,7 +74,10 @@ internal static class WinAPI
             Logger.Log(e);
         }
 
-        if (mi.rcMonitor.Left == 0 && mi.rcMonitor.Top == 0 && mi.rcMonitor.Right != 0 && mi.rcMonitor.Bottom != 0)
+        // 主屏判定必须看 MONITORINFOF_PRIMARY，不能靠「原点在 (0,0)」：
+        // 镜像/复制模式或某些串流用的 IDD 虚拟屏会和物理屏同原点，两块都进主屏分支，
+        // 后一块会把 screenWidth / primaryScreenBounds 覆盖掉，全局坐标映射直接错位。
+        if ((mi.dwFlags & MONITORINFOF_PRIMARY) != 0)
         {
             // Primary screen
             _ = Interlocked.Exchange(ref Common.screenWidth, mi.rcMonitor.Right - mi.rcMonitor.Left);
@@ -101,12 +111,12 @@ internal static class WinAPI
             }
         }
 
-        lock (SensitivePoints)
+        lock (MonitorRects)
         {
-            SensitivePoints.Add(new Point(mi.rcMonitor.Left, mi.rcMonitor.Top));
-            SensitivePoints.Add(new Point(mi.rcMonitor.Right, mi.rcMonitor.Top));
-            SensitivePoints.Add(new Point(mi.rcMonitor.Right, mi.rcMonitor.Bottom));
-            SensitivePoints.Add(new Point(mi.rcMonitor.Left, mi.rcMonitor.Bottom));
+            if (mi.rcMonitor.Right > mi.rcMonitor.Left && mi.rcMonitor.Bottom > mi.rcMonitor.Top)
+            {
+                MonitorRects.Add(Rectangle.FromLTRB(mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom));
+            }
         }
 
         return true;
@@ -123,6 +133,11 @@ internal static class WinAPI
             newDesktopBounds.Top = newPrimaryScreenBounds.Top = Screen.PrimaryScreen.Bounds.Top;
             newDesktopBounds.Right = newPrimaryScreenBounds.Right = Screen.PrimaryScreen.Bounds.Right;
             newDesktopBounds.Bottom = newPrimaryScreenBounds.Bottom = Screen.PrimaryScreen.Bounds.Bottom;
+
+            // 先用 Screen.PrimaryScreen 垫一个非零基准：万一枚举里没拿到主屏标记
+            // （安全桌面/枚举失败），screenWidth 为 0 会让 Event 里的归一化直接除零。
+            _ = Interlocked.Exchange(ref Common.screenWidth, newPrimaryScreenBounds.Right - newPrimaryScreenBounds.Left);
+            _ = Interlocked.Exchange(ref Common.screenHeight, newPrimaryScreenBounds.Bottom - newPrimaryScreenBounds.Top);
 
             Logger.Log(string.Format(
                 CultureInfo.CurrentCulture,
@@ -155,7 +170,23 @@ internal static class WinAPI
                 SensitivePoints.Clear();
             }
 
+            lock (MonitorRects)
+            {
+                MonitorRects.Clear();
+            }
+
             NativeMethods.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, MonitorEnumProc, IntPtr.Zero);
+
+            // 敏感角点只取整块桌面的 4 个外角。以前每块显示器都塞 4 个角，
+            // 多屏相邻时角点互相重叠，加上 100px 死区，边上一整条竖带都切不动；
+            // 虚拟屏（串流）再挂一块就更多。
+            lock (SensitivePoints)
+            {
+                SensitivePoints.Add(new Point(newDesktopBounds.Left, newDesktopBounds.Top));
+                SensitivePoints.Add(new Point(newDesktopBounds.Right, newDesktopBounds.Top));
+                SensitivePoints.Add(new Point(newDesktopBounds.Right, newDesktopBounds.Bottom));
+                SensitivePoints.Add(new Point(newDesktopBounds.Left, newDesktopBounds.Bottom));
+            }
 
             // 1000 calls to EnumDisplayMonitors cost a dozen of milliseconds
 #endif
@@ -181,6 +212,70 @@ internal static class WinAPI
         {
             Logger.Log(e);
         }
+    }
+
+    internal enum DesktopEdge
+    {
+        Left,
+        Right,
+        Top,
+        Bottom,
+    }
+
+    /// <summary>
+    /// 该点是否真的贴在某块显示器的指定边上。桌面包围盒的边不等于显示器边：
+    /// 扩展屏错位/L 形摆放时，包围盒右边可能是没有任何显示器的空白，指针走到
+    /// 真正的显示器边缘也到不了包围盒边 → 切机失效。注入路径的虚拟光标会越界
+    /// ±1px 当作「到边」信号，所以留 2px 容差。
+    /// </summary>
+    internal static bool IsOnMonitorEdge(int x, int y, DesktopEdge edge)
+    {
+        const int Slack = 2;
+        lock (MonitorRects)
+        {
+            // 拿不到显示器列表（安全桌面/枚举失败）时不要拦着切机，退回旧的包围盒行为
+            if (MonitorRects.Count == 0)
+            {
+                return true;
+            }
+
+            foreach (Rectangle r in MonitorRects)
+            {
+                switch (edge)
+                {
+                    case DesktopEdge.Left:
+                        if (y >= r.Top && y < r.Bottom && x >= r.Left - Slack && x <= r.Left + Slack)
+                        {
+                            return true;
+                        }
+
+                        break;
+                    case DesktopEdge.Right:
+                        if (y >= r.Top && y < r.Bottom && x >= r.Right - Slack - 1 && x <= r.Right + Slack)
+                        {
+                            return true;
+                        }
+
+                        break;
+                    case DesktopEdge.Top:
+                        if (x >= r.Left && x < r.Right && y >= r.Top - Slack && y <= r.Top + Slack)
+                        {
+                            return true;
+                        }
+
+                        break;
+                    case DesktopEdge.Bottom:
+                        if (x >= r.Left && x < r.Right && y >= r.Bottom - Slack - 1 && y <= r.Bottom + Slack)
+                        {
+                            return true;
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        return false;
     }
 
 #if USING_SCREEN_SAVER_ROUTINES
@@ -338,6 +433,19 @@ internal static class WinAPI
                     if (cleanupIfExit)
                     {
                         InitAndCleanup.Cleanup();
+                    }
+                    else
+                    {
+                        // 这条路径直接 KillProcess，ProcessExit 不保证跑（串流/RDP 切桌面走的就是它），
+                        // 不还原的话自定义指针会留在会话里，串流画面和锁屏都能看见。
+                        try
+                        {
+                            PointerFx.RestoreOriginals();
+                        }
+                        catch (Exception e)
+                        {
+                            Logger.Log("*** Restore cursors before exit failed: " + e.Message);
+                        }
                     }
 
                     Process.GetCurrentProcess().KillProcess();

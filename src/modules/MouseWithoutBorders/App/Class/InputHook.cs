@@ -202,6 +202,21 @@ namespace MouseWithoutBorders.Class
             }
         }
 
+        /// <summary>
+        /// 把虚拟光标夹回主屏范围内。虚拟光标代表被控机上的指针位置，只在主屏内活动；
+        /// 越界时保留 ±1px 的「到边」信号（边界判定要靠它），但基数本身必须先在范围内，
+        /// 否则从副屏接管时会被钉在边上、只能单方向移动。
+        /// </summary>
+        private static void ClampVirtualCursorToPrimary()
+        {
+            MyRectangle pb = MachineStuff.PrimaryScreenBounds;
+            int maxX = Math.Max(pb.Left, pb.Right - 1);
+            int maxY = Math.Max(pb.Top, pb.Bottom - 1);
+
+            hookCallbackMouseData.X = Math.Clamp(hookCallbackMouseData.X, pb.Left, maxX);
+            hookCallbackMouseData.Y = Math.Clamp(hookCallbackMouseData.Y, pb.Top, maxY);
+        }
+
         private int MouseHookProc(int nCode, int wParam, IntPtr lParam)
         {
             int rv = 1, dx = 0, dy = 0;
@@ -280,12 +295,19 @@ namespace MouseWithoutBorders.Class
                                     hookCallbackMouseData.Y = (MachineStuff.SwitchLocation.Y * Common.ScreenHeight / 65535) + MachineStuff.PrimaryScreenBounds.Top;
                                 }
 
+                                ClampVirtualCursorToPrimary();
+
                                 Common.HideMouseCursor(false);
                             }
                             else
                             {
                                 dx = mouseHookStruct.Pt.x - Common.LastPos.X;
                                 dy = mouseHookStruct.Pt.y - Common.LastPos.Y;
+
+                                // 先把基数夹回主屏再累加。虚拟光标代表的是被控机上的指针，
+                                // 只在主屏范围内活动；起点若来自副屏（切走时物理指针停在扩展屏上），
+                                // 不夹一次就会被下面的边界夹取钉死在主屏边缘，且只能单方向移动。
+                                ClampVirtualCursorToPrimary();
 
                                 hookCallbackMouseData.X += dx;
                                 hookCallbackMouseData.Y += dy;

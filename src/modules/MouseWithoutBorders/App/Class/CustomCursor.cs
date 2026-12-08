@@ -100,9 +100,13 @@ namespace MouseWithoutBorders.Class
                             }
                             else
                             {
+                                // 尺寸跟着光标所在显示器的 DPI / 主题缩放走：
+                                // 固定 32px 在 200% 屏上只有一半大，扩展屏/串流里一眼就能看出来
+                                int size = PointerFx.CursorPxAt(x, y);
+
                                 Common.MouseCursorForm.Left = x + 1;
                                 Common.MouseCursorForm.Top = y + 1;
-                                Common.MouseCursorForm.Width = Common.MouseCursorForm.Height = 32;
+                                Common.MouseCursorForm.Width = Common.MouseCursorForm.Height = size;
                                 Common.MouseCursorForm.TopMost = true;
                                 Common.MouseCursorForm.Show();
                             }

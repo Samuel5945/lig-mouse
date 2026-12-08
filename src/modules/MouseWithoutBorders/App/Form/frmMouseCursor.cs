@@ -16,6 +16,10 @@ namespace MouseWithoutBorders
         {
             InitializeComponent();
             Width = Height = 32;
+
+            // 位图按窗体尺寸拉伸：高 DPI / 扩展屏下 ShowFakeMouseCursor 会把窗口放大，
+            // 用 None 会让指针缩在左上角一小块里
+            BackgroundImageLayout = ImageLayout.Stretch;
         }
 
         private void FrmMouseCursor_FormClosing(object sender, FormClosingEventArgs e)

@@ -15,6 +15,8 @@
 //       再对 17 个 OCR 角色逐个 LoadCursorFromFile + SetSystemCursor。
 //     - 退出/切默认时按注册表方案文件还原全套系统光标（SPI_SETCURSORS 在本机失效）；
 //       进程异常退出后由下个会话启动时强制清理一次兜底。
+//     - 尺寸按「光标所在显示器」的 DPI 折算；显示器拓扑/缩放变化（扩展屏插拔、串流
+//       启动退出带来的虚拟屏增删）时重算并重应用。
 //     - 设置存设置目录 pointer.txt（key=value），与 autostart.txt / ui-lang.txt
 //       同一套路，不进 settings.json——避免为此改动 Settings.UI.Library 并重编依赖 DLL。
 // </summary>
@@ -51,10 +53,11 @@ internal static class PointerFx
     private static int scalePercent = 100;
     private static bool shakeEnlarge = true;
 
-    // 无清单进程的 LoadCursor / GetCursorPos 全是 DPI 虚拟化后的读数（200% 屏 +
-    // 大指针下真箭头物理 140px，进程里只看得到 32px）。主题 .cur 按文件原始 32px
-    // 直通会小得不成比例——初始化时用线程级 DPI 感知量一次系统箭头的真实边长，
-    // 主题光标与放大倍率全部按它折算，滑条 100% 才等于「跟系统指针一样大」。
+    // 尺寸基准 = 无障碍「指针大小」× 光标所在显示器的 DPI 缩放。进程是 per-monitor
+    // DPI 感知的（Program 里 SetProcessDpiAwareness(2)，清单也是 PerMonitorV2），
+    // 坐标都是物理像素；但 SetSystemCursor 用的是固定边长位图，系统不会为每块屏重算，
+    // 所以每次应用/还原都按「光标当前所在那块屏」的 DPI 折算，滑条 100% 才等于
+    // 「跟系统指针一样大」。显示器拓扑变化时由 DisplaySettingsChanged 重算并重应用。
     private static float dpiScale = 1f;
     private static int cursorBasePx = 32; // Win11 无障碍指针大小基准（96 DPI 下的边长）
 
@@ -106,18 +109,7 @@ internal static class PointerFx
     internal static void Initialize()
     {
         Load();
-        try
-        {
-            using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop\WindowMetrics");
-            if (key?.GetValue("AppliedDPI") is int dpi && dpi > 0)
-            {
-                dpiScale = dpi / 96f;
-            }
-        }
-        catch
-        {
-            // 取不到就按 100% 走，行为退回文件原始尺寸
-        }
+        RefreshDpiAndBase();
 
         // 兜底：无论从哪条路径退出（托盘退出已被 frmScreen.FormClosing -> Cleanup 覆盖），
         // 都在进程结束时把系统光标还回去，避免留下自定义指针。
@@ -132,18 +124,15 @@ internal static class PointerFx
             }
         };
 
-        // 指针大小基准读注册表（无障碍「指针大小」滑条 + DPI 折算），不再从光标槽
-        // 量尺寸——槽位可能残留上一会话的主题/放大光标，量出来就是错的
+        // 显示器拓扑/缩放变了（扩展屏插拔、串流启动/退出时的虚拟屏增删、分辨率切换）
+        // 都要重算尺寸并重应用——以前只在启动时读一次，虚拟屏热插拔后指针尺寸就一直错着。
         try
         {
-            using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors");
-            if (key?.GetValue("CursorBaseSize") is int baseSize && baseSize is >= 16 and <= 256)
-            {
-                cursorBasePx = baseSize;
-            }
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         }
-        catch
+        catch (Exception e)
         {
+            Core.Logger.Log("PointerFx: subscribe DisplaySettingsChanged failed: " + e.Message);
         }
 
         // 兜底：若上一会话异常退出（被杀/崩溃）留下了主题或放大的指针，先按注册表
@@ -171,9 +160,34 @@ internal static class PointerFx
         }
     }
 
+    private static void OnDisplaySettingsChanged(object sender, EventArgs e)
+    {
+        try
+        {
+            RefreshDpiAndBase();
+            Core.Logger.Log($"PointerFx: display changed, base={cursorBasePx}px dpi={dpiScale:0.##}");
+            if (theme != ThemeSystem || systemCursorsReset)
+            {
+                ReapplyBase();
+            }
+        }
+        catch (Exception ex)
+        {
+            Core.Logger.Log("PointerFx: display change reapply failed: " + ex.Message);
+        }
+    }
+
     internal static void Shutdown()
     {
         Core.Logger.Log($"PointerFx shutdown: applied={systemCursorsReset}");
+        try
+        {
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        }
+        catch
+        {
+        }
+
         StopShakeWatcher();
         RestoreOriginals();
         Core.Logger.Log($"PointerFx shutdown done: applied={systemCursorsReset}");
@@ -274,6 +288,7 @@ internal static class PointerFx
 
         int applied = 0;
         bool hardEdge = value == ThemePixel;
+        int basePx = BaseArrowPx;   // 只量一次：每角色都去问一遍 DPI 没必要
         foreach ((int id, string file) in Roles)
         {
             string path = Path.Combine(dir, file);
@@ -284,12 +299,12 @@ internal static class PointerFx
 
             // 母版按目标尺寸重新光栅化后再加载，避免系统拉伸母版造成发虚；
             // 合成失败时退回直接加载母版（旧行为）。
-            string loadPath = CursorSynth.TrySynthesize(path, BaseArrowPx, hardEdge, SynthDir(value)) ?? path;
+            string loadPath = CursorSynth.TrySynthesize(path, basePx, hardEdge, SynthDir(value)) ?? path;
 
             // .cur/.ani 都直接按目标尺寸加载（系统缩放器热点等比、画质干净）；
             // 不能用 Cursor.DrawStretched 重绘——它对 alpha 位图做抖动，放大后
             // 出现斜线阴影/网点伪影（用户实测打回过一次）
-            IntPtr handle = LoadImage(IntPtr.Zero, loadPath, IMAGE_CURSOR, BaseArrowPx, BaseArrowPx, LR_LOADFROMFILE);
+            IntPtr handle = LoadImage(IntPtr.Zero, loadPath, IMAGE_CURSOR, basePx, basePx, LR_LOADFROMFILE);
             if (handle == IntPtr.Zero)
             {
                 Core.Logger.Log($"PointerFx: LoadCursorFromFile failed: {file}");
@@ -376,10 +391,116 @@ internal static class PointerFx
         return null;
     }
 
-    /// <summary>当前 scalePercent 下的基础光标物理边长（注册表基准 × DPI × 用户缩放）。
+    // ---------- DPI ----------
+
+    /// <summary>重读尺寸基准：光标所在显示器的 DPI + 无障碍「指针大小」滑条。
+    /// 以前只读一次 AppliedDPI（≈ 主屏、登录时的值），扩展屏/虚拟屏与主屏缩放不同时
+    /// 另一块屏上的指针会明显偏大或偏小；虚拟屏热插拔后也不会更新。</summary>
+    private static void RefreshDpiAndBase()
+    {
+        float scale = GetDpiScaleAtCursor();
+        if (scale > 0)
+        {
+            dpiScale = scale;
+        }
+
+        // 指针大小基准读注册表（无障碍「指针大小」滑条），不再从光标槽量尺寸——
+        // 槽位可能残留上一会话的主题/放大光标，量出来就是错的
+        try
+        {
+            using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors");
+            if (key?.GetValue("CursorBaseSize") is int baseSize && baseSize is >= 16 and <= 256)
+            {
+                cursorBasePx = baseSize;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private static float GetDpiScaleAtCursor()
+    {
+        if (GetCursorPos(out POINT p))
+        {
+            float scale = GetDpiScaleAt(p.X, p.Y);
+            if (scale > 0)
+            {
+                return scale;
+            }
+        }
+
+        // 兜底：系统 DPI（≈ 主屏登录时缩放）
+        try
+        {
+            using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop\WindowMetrics");
+            if (key?.GetValue("AppliedDPI") is int dpi && dpi > 0)
+            {
+                return dpi / 96f;
+            }
+        }
+        catch
+        {
+        }
+
+        return 1f;
+    }
+
+    /// <summary>某点所在显示器的缩放比；取不到返回 0，由调用方兜底。</summary>
+    private static float GetDpiScaleAt(int x, int y)
+    {
+        try
+        {
+            POINT pt = new() { X = x, Y = y };
+            IntPtr monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            if (monitor != IntPtr.Zero
+                && NativeMethods.GetDpiForMonitor(monitor, 0, out uint dpiX, out _) == 0
+                && dpiX > 0)
+            {
+                return dpiX / 96f;
+            }
+        }
+        catch
+        {
+        }
+
+        return 0f;
+    }
+
+    /// <summary>某点所在显示器上「当前主题 + 当前缩放」的指针物理边长。
+    /// 自绘指针（MWB 的假光标）按它定尺寸，才不会被高 DPI/扩展屏拉成一半大。</summary>
+    internal static int CursorPxAt(int x, int y)
+    {
+        float scale = GetDpiScaleAt(x, y);
+        if (scale <= 0)
+        {
+            scale = dpiScale;
+        }
+
+        int px = (int)Math.Round(cursorBasePx * scale);
+        if (theme != ThemeSystem)
+        {
+            px = px * scalePercent / 100;
+        }
+
+        return Math.Max(16, Math.Min(MaxZoomPx, px));
+    }
+
+    /// <summary>当前 scalePercent 下的基础光标物理边长（注册表基准 × 光标所在屏 DPI × 用户缩放）。
     /// scale=100 即与系统指针默认尺寸一致。</summary>
-    private static int BaseArrowPx =>
-        Math.Max(16, (int)(cursorBasePx * dpiScale) * (theme == ThemeSystem ? 100 : scalePercent) / 100);
+    private static int BaseArrowPx
+    {
+        get
+        {
+            float scale = GetDpiScaleAtCursor();
+            if (scale <= 0)
+            {
+                scale = dpiScale;
+            }
+
+            return Math.Max(16, (int)(cursorBasePx * scale) * (theme == ThemeSystem ? 100 : scalePercent) / 100);
+        }
+    }
 
     /// <summary>注册表方案里某角色的光标文件路径；相对路径按 Windows 目录解析。</summary>
     private static string GetRegistryCursorPath(string valueName)
@@ -550,7 +671,8 @@ internal static class PointerFx
         (RoleId.SizeAll, "SizeAll", "aero_move.cur"),
     };
 
-    private static void RestoreOriginals()
+    /// <summary>把系统光标按注册表方案还原。切桌面/被杀这类不走 Cleanup 的退出路径要显式调用。</summary>
+    internal static void RestoreOriginals()
     {
         RestoreSchemeCursors(force: false);
     }
@@ -568,7 +690,7 @@ internal static class PointerFx
             // 不能用进程内 CopyIcon 的副本还原（DPI 虚拟化 32px，还回去缩成一半），
             // 也不能用 SPI_SETCURSORS（本机失效）——按注册表方案文件 + 当前基准尺寸
             // 重新加载，和系统启动时加载方案的效果一致
-            int restorePx = Math.Max(16, (int)(cursorBasePx * dpiScale));
+            int restorePx = Math.Max(16, (int)(cursorBasePx * GetDpiScaleAtCursor()));
             string winCursors = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Cursors");
             int restored = 0;
@@ -929,6 +1051,11 @@ internal static class PointerFx
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT p);
+
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
 
 
 
