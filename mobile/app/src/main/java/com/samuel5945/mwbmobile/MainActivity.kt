@@ -87,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -1011,17 +1012,24 @@ fun TouchpadScreen(
 // 触控板手势
 // ------------------------------------------------------------------
 
-private const val LONG_PRESS_MS = 450L
-private const val TAP_MAX_MS = 350L
-private const val TAP_SLOP_PX = 14f
+// 点按容差与长按阈值不写死，跟系统的 ViewConfiguration 走（随屏幕密度和无障碍设置变化）。
 private const val SCROLL_STEP_PX = 48f
+private const val TWO_FINGER_TAP_MAX_MS = 600L
 
 private class GestureState {
     var downTime = 0L
+    var downPos = Offset.Zero
+    // 离落点的距离（取过程最大值），不是逐帧位移的累加：手指落下/抬起时的抖动顶不过容差
     var moved = 0f
     var dragging = false
     var ended = false
     var multiTouch = false
+    // 本次手势已经发过点击（长按中落第二指的右键），抬起时不再补发
+    var consumed = false
+    // 移动死区：没出容差之前位移先攒在这里（浮点），不发给电脑
+    var streaming = false
+    var resX = 0f
+    var resY = 0f
 }
 
 @Composable
@@ -1043,23 +1051,38 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(sender) {
+                    // 容差是已按屏幕密度换算的像素值（默认 8dp）；长按阈值默认 400ms，是点按与拖拽的唯一分界
+                    val slop = viewConfiguration.touchSlop
+                    val longPressMs = viewConfiguration.longPressTimeoutMillis
+
                     awaitEachGesture {
                         val st = GestureState()
                         val down = awaitFirstDown(requireUnconsumed = false)
                         st.downTime = down.uptimeMillis
+                        st.downPos = down.position
                         var maxPointers = 1
                         var scrollAccX = 0f
                         var scrollAccY = 0f
                         var lastCentroid: Offset? = null
 
+                        // 把攒下的位移取整发出，小数留给下一帧：慢速拖动不会因逐帧取整被吃掉
+                        fun sendPending() {
+                            val mx = st.resX.roundToInt()
+                            val my = st.resY.roundToInt()
+                            st.resX -= mx
+                            st.resY -= my
+                            if (mx != 0 || my != 0) sender.addMove(mx, my)
+                        }
+
                         val longPressCheck = Runnable {
-                            if (!st.ended && !st.dragging && !st.multiTouch && st.moved < TAP_SLOP_PX) {
+                            if (!st.ended && !st.dragging && !st.multiTouch && st.moved <= slop) {
                                 st.dragging = true
+                                sendPending() // 容差内的位移在按下前补上，指针跟上手指
                                 sender.flushMoves()
                                 sender.leftDown()
                             }
                         }
-                        handler.postDelayed(longPressCheck, LONG_PRESS_MS)
+                        handler.postDelayed(longPressCheck, longPressMs)
 
                         try {
                             while (true) {
@@ -1075,9 +1098,12 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                     val duration = event.changes.maxOf { it.uptimeMillis } - st.downTime
                                     when {
                                         st.dragging -> sender.leftUp()
-                                        st.multiTouch && maxPointers >= 3 && st.moved < TAP_SLOP_PX -> sender.middleClick()
-                                        st.multiTouch && maxPointers == 2 && st.moved < TAP_SLOP_PX && duration < TAP_MAX_MS + 250 -> sender.rightClick()
-                                        !st.multiTouch && maxPointers == 1 && st.moved < TAP_SLOP_PX && duration < TAP_MAX_MS -> sender.leftClick()
+                                        st.consumed -> Unit
+                                        st.multiTouch && maxPointers >= 3 && st.moved <= slop -> sender.middleClick()
+                                        st.multiTouch && maxPointers == 2 && st.moved <= slop && duration < TWO_FINGER_TAP_MAX_MS -> sender.rightClick()
+                                        // 单指没拖拽、没出容差就是点按。按得久的由长按分支转成拖拽，
+                                        // 这里不再卡时长，点按与长按之间不留「既不点也不拖」的空档
+                                        !st.multiTouch && maxPointers == 1 && st.moved <= slop -> sender.leftClick()
                                     }
                                     return@awaitEachGesture
                                 }
@@ -1091,6 +1117,7 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                             sender.leftUp()
                                             st.dragging = false
                                             sender.rightClick()
+                                            st.consumed = true
                                         }
                                     }
                                     val cx = pressed.map { it.position.x }.average().toFloat()
@@ -1108,13 +1135,13 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                         val n = (scrollAccX / SCROLL_STEP_PX).roundToInt()
                                         sender.wheel(n, horizontal = true)
                                         scrollAccX -= n * SCROLL_STEP_PX
-                                        st.moved += TAP_SLOP_PX // 滚过一次就不再是点按
+                                        st.moved += slop // 滚过一次就不再是点按
                                     }
                                     if (abs(scrollAccY) >= SCROLL_STEP_PX) {
                                         val n = (scrollAccY / SCROLL_STEP_PX).roundToInt()
                                         sender.wheel(-n, horizontal = false)
                                         scrollAccY -= n * SCROLL_STEP_PX
-                                        st.moved += TAP_SLOP_PX
+                                        st.moved += slop
                                     }
                                     pressed.forEach { it.consume() }
                                 } else {
@@ -1122,9 +1149,17 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                     touchPoint = c.position
                                     val delta = c.positionChange()
                                     if (delta != Offset.Zero) {
-                                        st.moved += delta.getDistance()
-                                        sender.addMove(delta.x.roundToInt(), delta.y.roundToInt())
                                         c.consume()
+                                        st.resX += delta.x
+                                        st.resY += delta.y
+                                        st.moved = max(st.moved, (c.position - st.downPos).getDistance())
+
+                                        // 死区：没出容差就不传位移，点按时指针不会先漂一下。
+                                        // 出容差（或已进入拖拽）后把攒下的一次发出，之后逐帧透传
+                                        if (st.streaming || st.dragging || st.moved > slop) {
+                                            st.streaming = true
+                                            sendPending()
+                                        }
                                     }
                                 }
                             }
