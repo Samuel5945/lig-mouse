@@ -1131,15 +1131,19 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                     if (ddx * ddx + ddy * ddy > 9f) st.moved += 3f // 微动不算，多指位移计入
                                     scrollAccX += ddx
                                     scrollAccY += ddy
+                                    // 自然滚动（内容跟手指走），与 Windows 精密触控板
+                                    // ScrollDirection=0「向下移动时向下滚动」一致：
+                                    // 手指下移 → 内容下移 → 纵向滚轮取正；手指右移 → 内容右移 → 横向取负。
+                                    // 之前两轴都按传统滚轮方向发，跟笔记本触控板正好相反。
                                     if (abs(scrollAccX) >= SCROLL_STEP_PX) {
                                         val n = (scrollAccX / SCROLL_STEP_PX).roundToInt()
-                                        sender.wheel(n, horizontal = true)
+                                        sender.wheel(-n, horizontal = true)
                                         scrollAccX -= n * SCROLL_STEP_PX
                                         st.moved += slop // 滚过一次就不再是点按
                                     }
                                     if (abs(scrollAccY) >= SCROLL_STEP_PX) {
                                         val n = (scrollAccY / SCROLL_STEP_PX).roundToInt()
-                                        sender.wheel(-n, horizontal = false)
+                                        sender.wheel(n, horizontal = false)
                                         scrollAccY -= n * SCROLL_STEP_PX
                                         st.moved += slop
                                     }
