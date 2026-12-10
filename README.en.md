@@ -8,7 +8,7 @@ A standalone build of **Mouse Without Borders** extracted from the [Microsoft Po
 
 Website: <https://ligdesign.win/mouse>
 
-![Settings UI](docs/modern-ui.png)
+![Settings UI](docs/modern-ui-en.png)
 
 ## Features
 
@@ -20,6 +20,7 @@ Website: <https://ligdesign.win/mouse>
 - Single-file build embeds the .NET 10 runtime — target machines need no extra runtime
 - **Automatic update check**: the launcher reads the site manifest once per launch (at most every 12 hours) and offers a newer build — postpone it, or skip that specific version
 - **Pointer themes**: Default follows the system; Chibi, Pixel and Frog are hand-drawn, 17 cursor roles each; size 100%–300%, masters at 32–256 px so every DPI lands on exact pixels
+- **Shake to zoom**: shake the mouse quickly left and right and the pointer briefly grows 2.2× so you can find it; it restores about 1.2 s after you stop
 
 ## Mobile App (Android)
 
