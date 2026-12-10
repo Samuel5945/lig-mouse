@@ -2,6 +2,8 @@
 
 [English](README.en.md) | 中文
 
+[![Release](https://img.shields.io/github/v/release/Samuel5945/lig-mouse?label=release)](https://github.com/Samuel5945/lig-mouse/releases) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 从 [Microsoft PowerToys](https://github.com/microsoft/PowerToys) 源码里单独拆出来的 **Mouse Without Borders（无界鼠标）**：不带 PowerToys 其余模块，设置界面整套重做成现代风格，另有免安装单文件 exe；配套安卓 App 能把手机变成电脑的触控板和键盘。
 
 官网：<https://ligdesign.win/mouse>
@@ -38,7 +40,7 @@
 
 到 **Releases** 下载：
 
-- `lig-mouse-standalone-2026.12.10.1.exe`（约 84 MB）：双击即用，首次启动把运行文件解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，之后启动约 0.3 秒
+- `lig-mouse-standalone-2026.12.10.1.exe`（约 87 MB）：双击即用，首次启动把运行文件解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，之后启动约 0.3 秒
 - `lig-mouse-android-1.0.apk`（约 9 MB）：安卓 8.0+，手机与电脑需在同一局域网
 
 装机前值得知道的几件事：

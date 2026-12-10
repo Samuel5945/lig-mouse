@@ -2,6 +2,8 @@
 
 **English** | [中文](README.md)
 
+[![Release](https://img.shields.io/github/v/release/Samuel5945/lig-mouse?label=release)](https://github.com/Samuel5945/lig-mouse/releases) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A standalone build of **Mouse Without Borders** extracted from the [Microsoft PowerToys](https://github.com/microsoft/PowerToys) sources — no other PowerToys modules, a fully redesigned modern settings UI, plus a single-file portable exe. An Android companion app turns your phone into a touchpad & keyboard over Wi-Fi.
 
 Website: <https://ligdesign.win/mouse>
@@ -39,7 +41,7 @@ Build & details: [mobile/README.md](mobile/README.md) · 中文说明: [mobile/R
 
 Grab these from **Releases**:
 
-- `lig-mouse-standalone-2026.12.10.1.exe` (~84 MB): double-click to run; first launch extracts to `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`, subsequent starts take ~0.3 s
+- `lig-mouse-standalone-2026.12.10.1.exe` (~87 MB): double-click to run; first launch extracts to `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`, subsequent starts take ~0.3 s
 - `lig-mouse-android-1.0.apk` (~9 MB): Android 8.0+, phone and PC on the same LAN
 
 Worth knowing before installing:
