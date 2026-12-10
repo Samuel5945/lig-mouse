@@ -18,7 +18,7 @@ Website: <https://ligdesign.win/mouse>
 - Lives in the tray; double-clicking the exe again summons the running instance's settings window
 - Bilingual settings UI: one-click「EN / 中文」toggle in the title bar; defaults to the system language
 - Single-file build embeds the .NET 10 runtime — target machines need no extra runtime
-- **Pointer themes**: Default / Chibi / Pixel / Frog, 17 cursor roles each; size 100%–300%, masters at 32–256 px so every DPI lands on exact pixels
+- **Pointer themes**: Default follows the system; Chibi, Pixel and Frog are hand-drawn, 17 cursor roles each; size 100%–300%, masters at 32–256 px so every DPI lands on exact pixels
 
 ## Mobile App (Android)
 
