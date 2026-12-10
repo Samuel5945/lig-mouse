@@ -10,11 +10,19 @@ out/
 
 # 本会话/本机产物
 .zcode/
+.workbuddy/
+.workbuddy-ai/
 
 # 手机端工程本地产物
 mobile/local.properties
 mobile/.gradle/
+mobile/.kotlin/
 mobile/build/
 mobile/app/build/
 mobile/.idea/
 build-local/ResourceGen/refs.rsp
+
+# 签名与密钥，永不入库
+*.jks
+*.keystore
+mobile/keystore/

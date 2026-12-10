@@ -1,19 +1,22 @@
-# Boundless Mouse (Mouse Without Borders standalone) — with Mobile App
+# Boundless Mouse (Mouse Without Borders standalone) — with Android app
 
 **English** | [中文](README.md)
 
-A standalone build of **Mouse Without Borders** extracted from the [Microsoft PowerToys](https://github.com/microsoft/PowerToys) sources — no other PowerToys modules, a fully redesigned modern settings UI, plus a single-file portable exe. **Now with an Android companion app: use your phone as a touchpad & keyboard over Wi-Fi.**
+A standalone build of **Mouse Without Borders** extracted from the [Microsoft PowerToys](https://github.com/microsoft/PowerToys) sources — no other PowerToys modules, a fully redesigned modern settings UI, plus a single-file portable exe. An Android companion app turns your phone into a touchpad & keyboard over Wi-Fi.
+
+Website: <https://ligdesign.win/mouse>
 
 ![Settings UI](docs/modern-ui.png)
 
 ## Features
 
 - Control multiple PCs with one keyboard/mouse: move the cursor to a screen edge to switch machines; clipboard and file drag-and-drop work across machines
-- Pairing needs only a machine name + security key — TCP 15100 / 15101
+- Pairing needs only a machine name + security key — TCP 15100 / 15101, no account and no cloud
 - Runs standalone: no PowerToys host app, writes nothing to PowerToys settings
-- Stays in the tray; double-clicking the exe again summons the running instance's settings window
+- Lives in the tray; double-clicking the exe again summons the running instance's settings window
 - Bilingual settings UI: one-click「EN / 中文」toggle in the title bar; defaults to the system language
 - Single-file build embeds the .NET 10 runtime — target machines need no extra runtime
+- **Pointer themes**: Default / Chibi / Pixel / Frog, 17 cursor roles each; size 100%–300%, masters at 32–256 px so every DPI lands on exact pixels
 
 ## Mobile App (Android)
 
@@ -34,9 +37,13 @@ Build & details: [mobile/README.md](mobile/README.md) · 中文说明: [mobile/R
 
 ## Download
 
-Grab `无界鼠标-单文件版.exe` (~84 MB) from this repo's **Releases**:
+Grab these from **Releases**:
 
-- Double-click to run; first launch extracts to `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`, subsequent starts take ~0.3 s
+- `lig-mouse-standalone-2026.12.10.1.exe` (~84 MB): double-click to run; first launch extracts to `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`, subsequent starts take ~0.3 s
+- `lig-mouse-android-1.0.apk` (~9 MB): Android 8.0+, phone and PC on the same LAN
+
+Worth knowing before installing:
+
 - Only needs the built-in .NET Framework 4.8 (Windows 10 1809+ / Windows 11)
 - If Windows Firewall prompts on first start, click Allow — otherwise other PCs can't connect
 - No code signing: SmartScreen may warn about an unknown publisher — choose "Run anyway"
@@ -50,6 +57,7 @@ src/modules/MouseWithoutBorders/         MWB module sources (with this fork's ch
 src/settings-ui/Settings.UI.Library/     Only the modified MouseWithoutBordersProperties.cs
 launcher/Launcher.cs                     Single-file self-extracting launcher source
 mobile/                                  Android companion app (Kotlin + Compose)
+build-local/                             Local build scripts and pointer-asset tooling
 docs/                                    UI screenshots
 BUILD.md                                 Build instructions
 ```
@@ -64,13 +72,23 @@ BUILD.md                                 Build instructions
 | `App/Class/PhoneDiscoveryServer.cs` | New. UDP responder so the mobile app can auto-discover this PC |
 | `App/Class/PhoneFileServer.cs` | New. Receives attachments from the mobile app (saves to Downloads, images go to clipboard + auto-paste) |
 | `App/Class/InputSimulation.cs` | Unicode text injection (KEYEVENTF_UNICODE) so the mobile app can type Chinese/emoji |
+| `App/Class/PointerFx.cs`, `CursorSynth.cs` | Pointer themes (Default / Chibi / Pixel / Frog) and multi-size cursor synthesis |
 | `src/settings-ui/.../MouseWithoutBordersProperties.cs` | `ShowOriginalUI = true` in the constructor so the standalone build uses its own tray and settings window |
 
 ## Build
 
 See [BUILD.md](BUILD.md). In short: full PowerToys sources, .NET 10 SDK, VS Build Tools (C++ workload) and Windows SDK; build the native deps first, then `dotnet msbuild` the App project, then publish and restore the native DLLs that publish doesn't carry.
 
+## Security & privacy
+
+- Traffic stays on your LAN: no cloud service, no telemetry
+- The pairing secret is the security key; the Android app derives an AES-256-CBC key with PBKDF2-HmacSHA512 (100k rounds), and the plaintext key only appears in the handshake
+- Only machines holding the correct security key are auto-accepted; a wrong key gets the connection dropped
+- Ports to allow: TCP 15100 (main channel) / 15101 (mobile channel); auto-discovery additionally uses UDP broadcast
+- On an untrusted network, rotate the security key instead of keeping the default
+
 ## Notes
 
 - This repo is a **derived slice** of PowerToys — only the MWB module and changes, not full PowerToys; you can't build it standalone without the upstream tree as the base.
-- Upstream copyright & license: [LICENSE](LICENSE) (MIT).
+- Upstream copyright & license: [LICENSE](LICENSE) (MIT, Copyright (c) Microsoft Corporation). This fork's changes are MIT as well.
+- "Mouse Without Borders" is a PowerToys module name; this repo is not affiliated with or endorsed by Microsoft. See [NOTICE.md](NOTICE.md).
