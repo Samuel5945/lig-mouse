@@ -62,7 +62,8 @@ dotnet publish src\modules\MouseWithoutBorders\App\MouseWithoutBorders.csproj ^
 
 ## 单文件版
 
-`launcher/Launcher.cs` 是一个 .NET Framework 4.8 的自解压壳：把发布目录打成 zip 作为嵌入资源，首次运行解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，再启动主程序。编译：
+`launcher/Launcher.cs` 是一个 .NET Framework 4.8 的自解压壳：把发布目录打成 zip 作为嵌入资源，首次运行解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，再启动主程序。
+`launcher/UpdateCheck.cs` 是自动检查更新的网络与解析部分（读官网 `mouse-update.json`，`JavaScriptSerializer` 解析，所以要引 `System.Web.Extensions.dll`），`launcher/UpdateForm.cs` 是「发现新版本」提示窗。编译：
 
 ```bat
 csc /target:winexe /platform:x64 /optimize+ ^
@@ -70,5 +71,22 @@ csc /target:winexe /platform:x64 /optimize+ ^
   /resource:payload.zip,payload.zip ^
   /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ^
   /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ^
-  launcher\Launcher.cs
+  /reference:System.Web.Extensions.dll ^
+  launcher\Launcher.cs launcher\UpdateCheck.cs launcher\UpdateForm.cs
 ```
+
+对外的版本号写在 `Launcher.AppVersion`（当前 `0.1`），更新检查拿它跟官网清单比；安装判定仍然只看 `payload.zip` 的哈希。
+
+### 更新检查自检
+
+不弹界面也能验：`dist\uc-test` 里有 `UpdateCheckTest.cs`（解析 + 版本比较 + 用一个本机 TcpListener 模拟 CDN）和 `MiniServer.cs`（本地静态清单服务器）。
+
+```bat
+csc /target:exe /platform:x64 /out:dist\uc-test\uctest.exe ^
+  /reference:System.Web.Extensions.dll dist\uc-test\UpdateCheckTest.cs launcher\UpdateCheck.cs
+dist\uc-test\uctest.exe path\to\mouse-update.json
+```
+
+真机联调时把 `MWB_UPDATE_URL` 指向本地清单再跑启动器，例如
+`set MWB_UPDATE_URL=http://127.0.0.1:8732/mouse-update.json`，日志在
+`%LOCALAPPDATA%\Programs\MouseWithoutBorders\launcher.log` 的 `update check` 行。

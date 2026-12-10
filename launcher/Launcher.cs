@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -12,8 +12,10 @@ using System.Windows.Forms;
 internal static class Launcher
 {
     private const string PayloadResource = "payload.zip";
+    // 对外版本号：日志、更新检查拿它跟官网清单比。安装判定仍然只看 payload 内容哈希。
+    internal const string AppVersion = "0.1";
     // 仅作日志展示的构建标签；安装判定已改为 payload 内容哈希（PayloadHash），两机出包不再需要协调版本号。
-    private const string PayloadVersion = "2026.12.10.1";
+    private const string PayloadVersion = "0.1";
     private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
     private const string MainProcessName = "PowerToys.MouseWithoutBorders";
     private const int WM_SHOW_SETTINGS_FORM = 0x406;
@@ -138,6 +140,10 @@ internal static class Launcher
 
                 CleanupOldVersions();
                 CreateShortcuts();
+
+                // 更新检查挂在启动流程的公共段：不管是新装、还是「已有实例在跑 → 只唤出设置界面」，
+                // 都会顺手问一次服务器。后台线程，失败只写日志，绝不挡启动。
+                StartUpdateCheck();
 
                 // 主程序是常驻后台的设计。已有一个实例在跑时，双击 exe 的正确反应是
                 // 唤出它的设置界面，而不是再起一个进程（第二个实例会自己退出）。
@@ -387,6 +393,160 @@ internal static class Launcher
         }
 
         return ids.ToArray();
+    }
+
+    // ---- 自动检查更新 ----------------------------------------------------
+    // 清单跟官网共用一份（ligdesign.win/mouse-update.json），发版只改清单。
+    // 检查在后台线程做，失败只写日志：没网、被墙、清单 404 都不影响启动。
+    private const string SettingsKeyName = "Software\\MouseWithoutBorders";
+    private const string SettingCheckedAt = "UpdateCheckedAt";
+    private const string SettingSkipped = "UpdateSkippedVersion";
+    private static readonly long UpdateIntervalTicks = TimeSpan.TicksPerHour * 12;
+
+    private static void StartUpdateCheck()
+    {
+        if (Environment.GetEnvironmentVariable("MWB_NO_UPDATE_CHECK") == "1")
+        {
+            Log("update check disabled by env");
+            return;
+        }
+
+        try
+        {
+            // 前台线程：启动器自身的 Main 会因为「已有实例在跑」提前 return，
+            // 后台线程会跟着进程一起死，检查永远跑不完。前台线程让进程留到检查结束
+            // （本地清单通常几十毫秒，最坏也就 HTTP 超时那 8 秒，界面上没有任何等待感）。
+            var thread = new Thread(CheckForUpdates) { IsBackground = false };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+        }
+        catch (Exception ex)
+        {
+            Log("update check start failed: " + ex.Message);
+        }
+    }
+
+    private static void CheckForUpdates()
+    {
+        try
+        {
+            if (!ShouldCheckNow())
+            {
+                Log("update check skipped, checked less than 12h ago");
+                return;
+            }
+
+            string url = UpdateCheck.ResolveManifestUrl();
+            RemoteRelease remote = UpdateCheck.Fetch(url, 8000);
+            MarkChecked();
+            Log("update check ok: remote=" + remote.Version + " local=" + AppVersion + " url=" + url);
+
+            if (UpdateCheck.Compare(remote.Version, AppVersion) <= 0)
+            {
+                return;
+            }
+
+            if (string.Equals(remote.Version, ReadSetting(SettingSkipped), StringComparison.OrdinalIgnoreCase))
+            {
+                Log("update " + remote.Version + " skipped by user");
+                return;
+            }
+
+            PromptUpdate(remote);
+        }
+        catch (Exception ex)
+        {
+            // 常见于没网、DNS 失败、清单还没部署（软 404 回来一段 HTML）。
+            Log("update check failed: " + ex.Message);
+        }
+    }
+
+    private static bool ShouldCheckNow()
+    {
+        string last = ReadSetting(SettingCheckedAt);
+        long ticks;
+        if (string.IsNullOrEmpty(last) || !long.TryParse(last, out ticks))
+        {
+            return true;
+        }
+
+        return DateTime.UtcNow.Ticks - ticks >= UpdateIntervalTicks;
+    }
+
+    private static void MarkChecked()
+    {
+        WriteSetting(SettingCheckedAt, DateTime.UtcNow.Ticks.ToString());
+    }
+
+    private static void PromptUpdate(RemoteRelease remote)
+    {
+        using (var form = new UpdateForm(AppVersion, remote))
+        {
+            DialogResult result = form.ShowDialog();
+            if (result == DialogResult.OK && form.SkipRequested)
+            {
+                WriteSetting(SettingSkipped, remote.Version);
+                Log("update " + remote.Version + " will be skipped from now on");
+                return;
+            }
+
+            if (result == DialogResult.OK && form.DownloadRequested)
+            {
+                string target = string.IsNullOrEmpty(remote.PageUrl) ? UpdateCheck.FallbackPageUrl : remote.PageUrl;
+                Log("opening update page " + target);
+                try
+                {
+                    Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Log("open update page failed: " + ex.Message);
+                    MessageBox.Show(
+                        "更新页面没能打开，可以手动访问：\r\n" + target,
+                        "无界鼠标",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
+            }
+        }
+    }
+
+    private static string ReadSetting(string name)
+    {
+        try
+        {
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SettingsKeyName))
+            {
+                if (key == null)
+                {
+                    return string.Empty;
+                }
+
+                return Convert.ToString(key.GetValue(name, string.Empty));
+            }
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static void WriteSetting(string name, string value)
+    {
+        try
+        {
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(SettingsKeyName))
+            {
+                if (key != null)
+                {
+                    key.SetValue(name, value);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("write setting " + name + " failed: " + ex.Message);
+        }
     }
 
     private static Exception ExtractWithSplash()

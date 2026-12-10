@@ -2,6 +2,12 @@
 
 Turn your Android phone into a touchpad & keyboard for the PCs in your [Boundless Mouse](../README.en.md) matrix. **中文说明: [README.zh-CN.md](README.zh-CN.md)**
 
+## Automatic update check
+
+Each launch reads the site manifest <https://ligdesign.win/mouse-update.json> and compares it with BuildConfig.VERSION_NAME.
+A newer build opens a prompt with Download / Later / Skip this version; checks happen at most every 12 hours,
+skipping is remembered per version on the device, and any network failure is silent.
+
 ## Features
 
 - **Touchpad**: one finger moves the cursor, tap = left click, two-finger tap = right click, three-finger tap = middle click, two-finger scroll, long-press drag, press-and-tap = right click

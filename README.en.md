@@ -18,6 +18,7 @@ Website: <https://ligdesign.win/mouse>
 - Lives in the tray; double-clicking the exe again summons the running instance's settings window
 - Bilingual settings UI: one-click「EN / 中文」toggle in the title bar; defaults to the system language
 - Single-file build embeds the .NET 10 runtime — target machines need no extra runtime
+- **Automatic update check**: the launcher reads the site manifest once per launch (at most every 12 hours) and offers a newer build — postpone it, or skip that specific version
 - **Pointer themes**: Default follows the system; Chibi, Pixel and Frog are hand-drawn, 17 cursor roles each; size 100%–300%, masters at 32–256 px so every DPI lands on exact pixels
 
 ## Mobile App (Android)
@@ -39,10 +40,18 @@ Build & details: [mobile/README.md](mobile/README.md) · 中文说明: [mobile/R
 
 ## Download
 
-Grab these from **Releases**:
+Current version **0.1**; the installers live on netdisks (Quark / Baidu), GitHub holds the sources and the version manifest:
 
-- `lig-mouse-standalone-2026.12.10.1.exe` (~87 MB): double-click to run; first launch extracts to `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`, subsequent starts take ~0.3 s
-- `lig-mouse-android-1.0.apk` (~9 MB): Android 8.0+, phone and PC on the same LAN
+- `lig-mouse-standalone-0.1.exe` (~87 MB): double-click to run; first launch extracts to `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`, subsequent starts take ~0.3 s
+- `lig-mouse-android-0.1.apk` (~9 MB): Android 8.0+, phone and PC on the same LAN
+
+### Automatic update check
+
+Both sides check for updates against the same manifest: <https://ligdesign.win/mouse-update.json> (format: `mouse-update.json` in the [lig-site](https://github.com/Samuel5945/lig-site) repo).
+
+- Desktop: the launcher (the single exe) asks once per launch, at most every 12 hours. If the manifest version is newer than `Launcher.AppVersion` it shows a prompt with Download / Later / Skip this version. The check runs on a background thread — no network or a missing manifest only writes a line to `launcher.log`. Look for `update check` in `%LOCALAPPDATA%\Programs\MouseWithoutBorders\launcher.log`.
+- Android: the app reads the same manifest on launch and compares with `BuildConfig.VERSION_NAME`; the prompt has the same three exits, and skipping is remembered per version on the device.
+- Set `MWB_NO_UPDATE_CHECK=1` to disable the desktop check (used by the self-test).
 
 Worth knowing before installing:
 
@@ -58,6 +67,8 @@ Worth knowing before installing:
 src/modules/MouseWithoutBorders/         MWB module sources (with this fork's changes)
 src/settings-ui/Settings.UI.Library/     Only the modified MouseWithoutBordersProperties.cs
 launcher/Launcher.cs                     Single-file self-extracting launcher source
+launcher/UpdateCheck.cs                  Update check: fetch the manifest, compare versions
+launcher/UpdateForm.cs                   The "new version available" dialog
 mobile/                                  Android companion app (Kotlin + Compose)
 build-local/                             Local build scripts and pointer-asset tooling
 docs/                                    UI screenshots

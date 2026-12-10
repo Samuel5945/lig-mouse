@@ -18,6 +18,7 @@
 - 常驻托盘；再次双击 exe 会唤出已运行实例的设置界面，不会重复启动
 - 设置界面中英双语，标题栏一键「EN / 中文」，默认跟随系统语言
 - 单文件版自带 .NET 10 运行时，目标机不用另装运行库
+- **自动检查更新**：启动器每次启动读一次官网清单（12 小时内不重复），有新版本弹窗提示，可「以后再说」或跳过某一版
 - **指针主题**：默认跟随系统，另有猫咪 / 像素 / 青蛙三套自绘，每套 17 个指针角色；尺寸 100%–300% 可调，母版 32–256 px 多档，任意 DPI 都命中精确像素
 
 ## 手机端（安卓）
@@ -38,10 +39,18 @@
 
 ## 下载
 
-到 **Releases** 下载：
+当前版本 **0.1**，安装包放在网盘（夸克 / 百度），GitHub 只放源码与版本清单：
 
-- `lig-mouse-standalone-2026.12.10.1.exe`（约 87 MB）：双击即用，首次启动把运行文件解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，之后启动约 0.3 秒
-- `lig-mouse-android-1.0.apk`（约 9 MB）：安卓 8.0+，手机与电脑需在同一局域网
+- `lig-mouse-standalone-0.1.exe`（约 87 MB）：双击即用，首次启动把运行文件解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，之后启动约 0.3 秒
+- `lig-mouse-android-0.1.apk`（约 9 MB）：安卓 8.0+，手机与电脑需在同一局域网
+
+### 自动检查更新
+
+两端都会自动检查更新，读的是同一份清单：<https://ligdesign.win/mouse-update.json>（格式见 [lig-site](https://github.com/Samuel5945/lig-site) 仓库根目录的 `mouse-update.json`）。
+
+- 电脑端：启动器（单文件 exe）在每次启动时顺手问一次，12 小时内不重复；发现比 `Launcher.AppVersion` 新的版本就弹窗，可以「去下载」「以后再说」「跳过此版本」。检查在后台线程做，没网 / 清单不可达只写 `launcher.log`，不影响启动。想看细节：`%LOCALAPPDATA%\Programs\MouseWithoutBorders\launcher.log` 里搜 `update check`。
+- 手机端：App 启动时同样读这份清单，跟 `BuildConfig.VERSION_NAME` 比，弹窗同样是三个出口，跳过按版本号记在本机。
+- 环境变量 `MWB_NO_UPDATE_CHECK=1` 可关掉电脑端的检查（自检用）。
 
 装机前值得知道的几件事：
 
@@ -57,6 +66,8 @@
 src/modules/MouseWithoutBorders/         MWB 模块源码（含本仓库的改动）
 src/settings-ui/Settings.UI.Library/     只放被改动的 MouseWithoutBordersProperties.cs
 launcher/Launcher.cs                     单文件版自解压启动器源码
+launcher/UpdateCheck.cs                   自动检查更新：读官网清单、比版本
+launcher/UpdateForm.cs                    「发现新版本」提示窗
 mobile/                                  安卓手机端 app（Kotlin + Jetpack Compose）
 build-local/                             本机构建脚本与指针资源生成工具
 docs/                                    界面截图

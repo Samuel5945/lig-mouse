@@ -176,6 +176,42 @@ fun AppRoot() {
         }
     }
 
+    // 自动检查更新：只在启动时问一次，12 小时内不重复（与桌面端同一份清单）。
+    var pendingUpdate by remember { mutableStateOf<RemoteRelease?>(null) }
+    LaunchedEffect(Unit) {
+        if (!UpdateChecker.shouldCheck(prefs)) return@LaunchedEffect
+        val remote = UpdateChecker.checkUpdate(context) ?: return@LaunchedEffect
+        UpdateChecker.markChecked(prefs)
+        if (remote.version != UpdateChecker.skippedVersion(prefs) &&
+            UpdateChecker.isNewer(remote.version, UpdateChecker.localVersion())
+        ) {
+            pendingUpdate = remote
+        }
+    }
+
+    pendingUpdate?.let { remote ->
+        UpdateDialog(
+            remote = remote,
+            onOpen = {
+                pendingUpdate = null
+                try {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(remote.pageUrl),
+                        ),
+                    )
+                } catch (_: Exception) {
+                }
+            },
+            onLater = { pendingUpdate = null },
+            onSkip = {
+                UpdateChecker.skip(prefs, remote.version)
+                pendingUpdate = null
+            },
+        )
+    }
+
     val m = hub.matrix
     if (m != null && hub.anyWorking && sender != null) {
         TouchpadScreen(
