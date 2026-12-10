@@ -14,8 +14,4 @@
         android:strokeWidth="3"
         android:strokeLineCap="round"
         android:pathData="M54,40 L54,49" />
-    <!-- 光标箭头（右下） -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M63,62 L78,76 L70.5,77.5 L74,85 L70,86.5 L66.5,79 L61,83 Z" />
 </vector>
