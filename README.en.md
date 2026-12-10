@@ -40,8 +40,9 @@ Build & details: [mobile/README.md](mobile/README.md) · 中文说明: [mobile/R
 
 ## Download
 
-Current version **0.1**; the installers live on netdisks (Quark / Baidu), GitHub holds the sources and the version manifest:
+Current version **0.1**; the installers live on netdisks (both links hold the same files), GitHub holds the sources and the version manifest:
 
+- Download: [Quark](https://pan.quark.cn/s/e34991addbf7) (no passcode) · [Baidu](https://pan.baidu.com/s/1X5WIU_VOaB0_0vDUgAraqw?pwd=x2pl) (passcode embedded in the link)
 - `lig-mouse-standalone-0.1.exe` (~87 MB): double-click to run; first launch extracts to `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`, subsequent starts take ~0.3 s
 - `lig-mouse-android-0.1.apk` (~9 MB): Android 8.0+, phone and PC on the same LAN
 

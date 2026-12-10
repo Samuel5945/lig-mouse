@@ -39,8 +39,9 @@
 
 ## 下载
 
-当前版本 **0.1**，安装包放在网盘（夸克 / 百度），GitHub 只放源码与版本清单：
+当前版本 **0.1**，安装包放在网盘（两个链接里是同一套文件），GitHub 只放源码与版本清单：
 
+- 下载：[夸克网盘](https://pan.quark.cn/s/e34991addbf7)（无需提取码）· [百度网盘](https://pan.baidu.com/s/1X5WIU_VOaB0_0vDUgAraqw?pwd=x2pl)（提取码已拼在链接里）
 - `lig-mouse-standalone-0.1.exe`（约 87 MB）：双击即用，首次启动把运行文件解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，之后启动约 0.3 秒
 - `lig-mouse-android-0.1.apk`（约 9 MB）：安卓 8.0+，手机与电脑需在同一局域网
 
