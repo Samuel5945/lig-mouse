@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -164,5 +164,56 @@
   </data>
   <data name="pixel/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>Cursors\pixel\Wait.ani;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\AppStarting.ani;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/Arrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\Arrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/Crosshair.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\Crosshair.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/Hand.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\Hand.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/Help.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\Help.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/IBeam.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\IBeam.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/NWPen.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\NWPen.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/No.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\No.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/Person.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\Person.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/Pin.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\Pin.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/SizeAll.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\SizeAll.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/SizeNESW.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\SizeNESW.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/SizeNS.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\SizeNS.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/SizeNWSE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\SizeNWSE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/SizeWE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\SizeWE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/UpArrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\UpArrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="round/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\round\Wait.ani;System.Byte[], mscorlib</value>
   </data>
 </root>

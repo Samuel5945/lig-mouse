@@ -10,7 +10,7 @@
 //       命中后把系统指针临时放大（SetSystemCursor），停下约 1.2 秒自动还原。
 //       手机触控板快速左右滑动同样触发（注入的 SendInput 移动同样会体现在
 //       GetCursorPos 里）。
-//     - 指针主题：默认 / 猫咪 / 像素复古 / 青蛙。各主题的 .cur/.ani 随程序内嵌
+//     - 指针主题：默认 / 猫咪 / 像素复古 / 青蛙 / 圆润。各主题的 .cur/.ani 随程序内嵌
 //       （Assets\CursorThemes.resx -> 字节数组），首次使用时解包到设置目录，
 //       再对 17 个 OCR 角色逐个 LoadCursorFromFile + SetSystemCursor。
 //     - 退出/切默认时按注册表方案文件还原全套系统光标（SPI_SETCURSORS 在本机失效）；
@@ -39,7 +39,7 @@ internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
     private const string ThemeFolder = "cursors";
-    private const int AssetVersion = 7;      // 资源内容变了就 +1，强制重新解包
+    private const int AssetVersion = 8;      // 资源内容变了就 +1，强制重新解包
 
     // ---------- 主题 ----------
 
@@ -47,7 +47,8 @@ internal static class PointerFx
     internal const int ThemeChibi = 1;
     internal const int ThemePixel = 2;
     internal const int ThemeFrog = 3;
-    internal const int ThemeCount = 4;
+    internal const int ThemeRound = 4;
+    internal const int ThemeCount = 5;
 
     private static int theme = ThemeSystem;
     private static int scalePercent = 100;
@@ -70,6 +71,7 @@ internal static class PointerFx
     {
         ThemePixel => "pixel",
         ThemeFrog => "frog",
+        ThemeRound => "round",
         _ => "chibi",
     };
 
