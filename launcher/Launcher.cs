@@ -15,7 +15,7 @@ internal static class Launcher
     // 对外版本号：日志、更新检查拿它跟官网清单比。安装判定仍然只看 payload 内容哈希。
     internal const string AppVersion = "0.1";
     // 仅作日志展示的构建标签；安装判定已改为 payload 内容哈希（PayloadHash），两机出包不再需要协调版本号。
-    private const string PayloadVersion = "2026.12.13.1";
+    private const string PayloadVersion = "0.1";
     private const string MainExe = "PowerToys.MouseWithoutBorders.exe";
     private const string MainProcessName = "PowerToys.MouseWithoutBorders";
     private const int WM_SHOW_SETTINGS_FORM = 0x406;
