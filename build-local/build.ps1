@@ -85,7 +85,10 @@ $exePath = if ($existing) { $existing.FullName } else { Join-Path $repo 'dist\Bo
     "-win32icon:$(Join-Path $repo 'dist\Logo.ico')" "-resource:$payload,payload.zip" `
     '-r:System.Windows.Forms.dll' '-r:System.Drawing.dll' `
     '-r:System.IO.Compression.dll' '-r:System.IO.Compression.FileSystem.dll' `
-    (Join-Path $repo 'launcher\Launcher.cs')
+    '-r:System.Web.Extensions.dll' `
+    (Join-Path $repo 'launcher\Launcher.cs') `
+    (Join-Path $repo 'launcher\UpdateCheck.cs') `
+    (Join-Path $repo 'launcher\UpdateForm.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher compile failed.' }
 
 Write-Host ''

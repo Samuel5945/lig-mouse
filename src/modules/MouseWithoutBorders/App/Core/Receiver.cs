@@ -180,6 +180,18 @@ internal static class Receiver
                     }
                     else
                     {
+                        // 对端发的是「按它主屏归一」的坐标，本机 SendMouse 按「整块桌面反归一」，
+                        // 主屏不在桌面原点时两个基准错开，落点会跑到扩展屏。这里统一基准。
+                        // 每帧都要换算，不只是切回那一帧，否则后续移动在扩展屏上继续漂。
+                        if (package.Md.dwFlags == WM.WM_MOUSEMOVE)
+                        {
+                            int cx = package.Md.X;
+                            int cy = package.Md.Y;
+                            MachineStuff.RemapPrimaryToDesktop(ref cx, ref cy);
+                            package.Md.X = cx;
+                            package.Md.Y = cy;
+                        }
+
                         _ = InputSimulation.SendMouse(package.Md);
                         _ = NativeMethods.GetCursorPos(ref lastXY);
                     }

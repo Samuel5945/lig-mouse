@@ -290,6 +290,47 @@ internal static class MachineStuff
 
 #endif
 
+    /// <summary>
+    /// 切回控制机时一律把指针落到主屏对应边缘。落点按主屏矩形取边、另一轴夹进主屏
+    /// 范围，再按整块桌面（desktopBounds）归一——注入端 SendMouse 带 VIRTUALDESK，
+    /// 是拿 0..65535 乘整桌面宽高的，归一参照系必须与之一致。旧代码按 primaryScreenBounds
+    /// 归一却按 desktopBounds 注入，主屏不在桌面最左/最上时落点会漂到扩展屏边缘，
+    /// 表现为「切回后还要横穿扩展屏才到主屏」。主屏恒为虚拟桌面原点 (0,0)，故主屏
+    /// 边缘像素即桌面像素，可直接按 desktopBounds 归一。
+    /// </summary>
+    private static Point LandOnPrimary(int x, int y)
+    {
+        int cx = Math.Clamp(x, primaryScreenBounds.Left + JUMP_PIXELS, primaryScreenBounds.Right - JUMP_PIXELS);
+        int cy = Math.Clamp(y, primaryScreenBounds.Top + JUMP_PIXELS, primaryScreenBounds.Bottom - JUMP_PIXELS);
+        return ConvertToUniversalValue(new Point(cx, cy), desktopBounds);
+    }
+
+    /// <summary>
+    /// 把「对端主屏归一 0..65535」的坐标换算成本机「整块桌面归一」的坐标。
+    /// 发送端一律按**主屏**归一（Event.MouseEvent 112 行用 Common.screenWidth，
+    /// Move* 用 ConvertToUniversalValue(..., primaryScreenBounds)），
+    /// 接收端 InputSimulation.SendMouse 却按**整块 desktopBounds** 反归一。
+    /// 只要任一端主屏不在桌面原点（扩展屏、串流虚拟屏摆在主屏左边/上边），
+    /// 这两个基准就错开：切回时落点会跑到桌面最左，也就是扩展屏边缘，
+    /// 表现为「从串流屏切回来还得再横穿一次扩展屏」。这里先按主屏反算像素、
+    /// 再按桌面重新归一，两端基准就统一了；单屏（主屏==桌面）时是恒等变换。
+    /// </summary>
+    internal static void RemapPrimaryToDesktop(ref int ux, ref int uy)
+    {
+        MyRectangle db = DesktopBounds;
+        MyRectangle pb = primaryScreenBounds;
+        int pw = Math.Max(1, pb.Right - pb.Left);
+        int ph = Math.Max(1, pb.Bottom - pb.Top);
+        int dw = Math.Max(1, db.Right - db.Left);
+        int dh = Math.Max(1, db.Bottom - db.Top);
+
+        int px = pb.Left + (int)((long)Math.Clamp(ux, 0, 65535) * pw / 65535);
+        int py = pb.Top + (int)((long)Math.Clamp(uy, 0, 65535) * ph / 65535);
+
+        ux = (int)Math.Clamp((long)(px - db.Left) * 65535 / dw, 0, 65535);
+        uy = (int)Math.Clamp((long)(py - db.Top) * 65535 / dh, 0, 65535);
+    }
+
     [SuppressMessage("Microsoft.Maintainability", "CA1502:AvoidExcessiveComplexity", Justification = "Dotnet port with style preservation")]
     private static Point MoveRight(int x, int y)
     {
@@ -390,34 +431,30 @@ internal static class MachineStuff
         {
             Logger.LogDebug("Move Right");
 
+            // 切回控制机一律落主屏左缘（绝对/相对模式都走这里，见 LandOnPrimary）。
+            if (newDesMachineIdEx == Common.MachineID)
+            {
+                return LandOnPrimary(primaryScreenBounds.Left + JUMP_PIXELS, y);
+            }
+
             if (!Setting.Values.MoveMouseRelatively)
             {
-                if (newDesMachineIdEx == Common.MachineID)
+                if (desMachineID == Common.MachineID)
                 {
-                    /* Switching back to the controller machine, we need to scale up to the desktopBounds from primaryScreenBounds (sine !Setting.Values.MoveMouseRelatively).
-                     * primaryScreenBounds => 65535 => desktopBounds, so that the Mouse position is mapped to the right position when the controller machine has multiple monitors.
+                    /* Switching FROM the controller machine, since Mouse was not bounded/locked to the primary screen,
+                     * Mouse position can just be mapped from desktopBounds to desktopBounds
+                     * desktopBounds => 65535 => desktopBounds.
                      * */
-                    return ConvertToUniversalValue(new Point(primaryScreenBounds.Left + JUMP_PIXELS, y), primaryScreenBounds);
+                    return ConvertToUniversalValue(new Point(desktopBounds.Left + JUMP_PIXELS, y), desktopBounds);
                 }
                 else
                 {
-                    if (desMachineID == Common.MachineID)
-                    {
-                        /* Switching FROM the controller machine, since Mouse was not bounded/locked to the primary screen,
-                         * Mouse position can just be mapped from desktopBounds to desktopBounds
-                         * desktopBounds => 65535 => desktopBounds.
-                         * */
-                        return ConvertToUniversalValue(new Point(desktopBounds.Left + JUMP_PIXELS, y), desktopBounds);
-                    }
-                    else
-                    {
-                        /* Switching between two machines where non of them is the controller machine.
-                         * Since the current Mouse position is "mapped" from the primary monitor of the controller machine,
-                         * new Mouse position for the new controlled machine needs to be calculated from this as well.
-                         * primaryScreenBounds => 65535 => desktopBounds
-                         * */
-                        return ConvertToUniversalValue(new Point(primaryScreenBounds.Left + JUMP_PIXELS, y), primaryScreenBounds);
-                    }
+                    /* Switching between two machines where non of them is the controller machine.
+                     * Since the current Mouse position is "mapped" from the primary monitor of the controller machine,
+                     * new Mouse position for the new controlled machine needs to be calculated from this as well.
+                     * primaryScreenBounds => 65535 => desktopBounds
+                     * */
+                    return ConvertToUniversalValue(new Point(primaryScreenBounds.Left + JUMP_PIXELS, y), primaryScreenBounds);
                 }
             }
             else
@@ -529,12 +566,16 @@ internal static class MachineStuff
         {
             Logger.LogDebug("Move Left");
 
+            // 切回控制机一律落主屏右缘（见 LandOnPrimary）。
+            if (newDesMachineIdEx == Common.MachineID)
+            {
+                return LandOnPrimary(primaryScreenBounds.Right - JUMP_PIXELS, y);
+            }
+
             return !Setting.Values.MoveMouseRelatively
-                ? newDesMachineIdEx == Common.MachineID
-                    ? ConvertToUniversalValue(new Point(primaryScreenBounds.Right - JUMP_PIXELS, y), primaryScreenBounds)
-                    : desMachineID == Common.MachineID
-                        ? ConvertToUniversalValue(new Point(desktopBounds.Right - JUMP_PIXELS, y), desktopBounds)
-                        : ConvertToUniversalValue(new Point(primaryScreenBounds.Right - JUMP_PIXELS, y), primaryScreenBounds)
+                ? desMachineID == Common.MachineID
+                    ? ConvertToUniversalValue(new Point(desktopBounds.Right - JUMP_PIXELS, y), desktopBounds)
+                    : ConvertToUniversalValue(new Point(primaryScreenBounds.Right - JUMP_PIXELS, y), primaryScreenBounds)
                 : ConvertToUniversalValue(new Point(desktopBounds.Right - JUMP_PIXELS, y), desktopBounds);
         }
 
@@ -598,12 +639,16 @@ internal static class MachineStuff
         {
             Logger.LogDebug("Move Up");
 
+            // 切回控制机一律落主屏下缘（见 LandOnPrimary）。
+            if (newDesMachineIdEx == Common.MachineID)
+            {
+                return LandOnPrimary(x, primaryScreenBounds.Bottom - JUMP_PIXELS);
+            }
+
             return !Setting.Values.MoveMouseRelatively
-                ? newDesMachineIdEx == Common.MachineID
-                    ? ConvertToUniversalValue(new Point(x, primaryScreenBounds.Bottom - JUMP_PIXELS), primaryScreenBounds)
-                    : desMachineID == Common.MachineID
-                        ? ConvertToUniversalValue(new Point(x, desktopBounds.Bottom - JUMP_PIXELS), desktopBounds)
-                        : ConvertToUniversalValue(new Point(x, primaryScreenBounds.Bottom - JUMP_PIXELS), primaryScreenBounds)
+                ? desMachineID == Common.MachineID
+                    ? ConvertToUniversalValue(new Point(x, desktopBounds.Bottom - JUMP_PIXELS), desktopBounds)
+                    : ConvertToUniversalValue(new Point(x, primaryScreenBounds.Bottom - JUMP_PIXELS), primaryScreenBounds)
                 : ConvertToUniversalValue(new Point(x, desktopBounds.Bottom - JUMP_PIXELS), desktopBounds);
         }
 
@@ -668,12 +713,16 @@ internal static class MachineStuff
         {
             Logger.LogDebug("Move Down");
 
+            // 切回控制机一律落主屏上缘（见 LandOnPrimary）。
+            if (newDesMachineIdEx == Common.MachineID)
+            {
+                return LandOnPrimary(x, primaryScreenBounds.Top + JUMP_PIXELS);
+            }
+
             return !Setting.Values.MoveMouseRelatively
-                ? newDesMachineIdEx == Common.MachineID
-                    ? ConvertToUniversalValue(new Point(x, primaryScreenBounds.Top + JUMP_PIXELS), primaryScreenBounds)
-                    : desMachineID == Common.MachineID
-                        ? ConvertToUniversalValue(new Point(x, desktopBounds.Top + JUMP_PIXELS), desktopBounds)
-                        : ConvertToUniversalValue(new Point(x, primaryScreenBounds.Top + JUMP_PIXELS), primaryScreenBounds)
+                ? desMachineID == Common.MachineID
+                    ? ConvertToUniversalValue(new Point(x, desktopBounds.Top + JUMP_PIXELS), desktopBounds)
+                    : ConvertToUniversalValue(new Point(x, primaryScreenBounds.Top + JUMP_PIXELS), primaryScreenBounds)
                 : ConvertToUniversalValue(new Point(x, desktopBounds.Top + JUMP_PIXELS), desktopBounds);
         }
 
