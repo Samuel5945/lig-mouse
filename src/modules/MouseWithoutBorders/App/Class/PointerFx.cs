@@ -39,7 +39,7 @@ internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
     private const string ThemeFolder = "cursors";
-    private const int AssetVersion = 11;     // v10：cat 按 alpha 生成 AND 掩码修黑底；v11：母版统一方形槽位，修 SizeNS/IBeam 等竖图合成被裁下半截
+    private const int AssetVersion = 12;     // v10：cat 按 alpha 生成 AND 掩码修黑底；v11：母版统一方形槽位，修 SizeNS/IBeam 等竖图合成被裁下半截；v12：cat IBeam 收窄减厚（橘节虎斑），刷新已释放光标缓存
 
     // ---------- 主题 ----------
 
