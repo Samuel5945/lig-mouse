@@ -1085,9 +1085,27 @@ function renderAllPages() {
 
 /* ---------------- 启动 ---------------- */
 
+let bootDismissed = false;
+
+// 首帧渲染完成后撤掉内联加载层，并通知宿主移除原生启动遮罩。
+// 双 rAF：等浏览器把刚建好的 DOM 真正合成一帧，避免淡出后露出空白内容区。
+function dismissBoot() {
+  if (bootDismissed) { return; }
+  bootDismissed = true;
+
+  const el = document.getElementById("boot");
+  if (el) {
+    el.classList.add("hide");
+    setTimeout(() => el.remove(), 240);
+  }
+
+  bridgeFire("ui.ready");
+}
+
 async function init() {
   applyPref();
   if (!window.chrome || !window.chrome.webview) {
+    dismissBoot();
     document.body.textContent = "此页面需要在无界鼠标宿主窗口中打开。";
     return;
   }
@@ -1103,10 +1121,16 @@ async function init() {
 
   renderAllPages();
 
+  // 骨架与控件已同步建完，先让首帧上屏并撤加载层；状态轮询数据稍后填充，
+  // 不必让用户对着转圈等 status 桥往返。
+  requestAnimationFrame(() => requestAnimationFrame(dismissBoot));
+
   status = await bridgeCall("status");
   onStatusPush(status);
 }
 
 init().catch((ex) => {
+  // 先通知宿主撤掉原生遮罩，否则 body 错误文案会被原生层一直盖到超时。
+  dismissBoot();
   document.body.textContent = "加载失败：" + ex.message;
 });

@@ -4,9 +4,87 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>无界鼠标</title>
+  <script>
+    // 首帧主题必须在外链 CSS/JS 之前同步落定：宿主把手动偏好通过 ?theme= 传入，
+    // system 时不传，交给下面的 prefers-color-scheme。否则深色用户会先闪一帧白底。
+    (function () {
+      try {
+        var t = new URLSearchParams(location.search).get("theme");
+        if (t === "light" || t === "dark") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+        if ((navigator.language || "").toLowerCase().indexOf("en") === 0) {
+          document.documentElement.setAttribute("data-boot-lang", "en");
+        }
+      } catch (e) { }
+    })();
+  </script>
+  <style>
+    /* 关键首屏样式内联：app.css 还在加载、app.js 还没渲染时也不能白屏。
+       色值与 app.css :root 的 --bg / --text / --accent 保持一致。 */
+    html, body { margin: 0; height: 100%; background: #f5f6f8; }
+    #boot {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+      background: #f5f6f8;
+      transition: opacity .22s ease;
+    }
+    #boot.hide { opacity: 0; pointer-events: none; }
+    .boot-inner { display: flex; flex-direction: column; align-items: center; }
+    .boot-logo { width: 44px; height: 44px; display: block; }
+    .boot-name {
+      margin-top: 9px;
+      font: 600 14px/1.2 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      color: #1f2937; letter-spacing: .02em;
+    }
+    .boot-name::after { content: "无界鼠标"; }
+    html[data-boot-lang="en"] .boot-name::after { content: "Boundless Mouse"; }
+    .boot-bar {
+      margin-top: 11px; width: 132px; height: 3px; border-radius: 999px;
+      overflow: hidden; background: rgba(79, 110, 247, .14);
+    }
+    .boot-bar > i {
+      display: block; width: 42%; height: 100%; border-radius: 999px;
+      background: #4f6ef7;
+      animation: boot-slide 1.05s ease-in-out infinite;
+    }
+    @keyframes boot-slide {
+      0% { transform: translateX(-130%); }
+      100% { transform: translateX(350%); }
+    }
+    /* 系统深色且未手动指定浅色 */
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme="light"]) body,
+      html:not([data-theme="light"]) { background: #14171d; }
+      html:not([data-theme="light"]) #boot { background: #14171d; }
+      html:not([data-theme="light"]) .boot-name { color: #e7ebf2; }
+      html:not([data-theme="light"]) .boot-bar { background: rgba(109, 135, 255, .18); }
+      html:not([data-theme="light"]) .boot-bar > i { background: #6d87ff; }
+    }
+    /* 手动深色（即使系统是浅色） */
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] { background: #14171d; }
+    html[data-theme="dark"] #boot { background: #14171d; }
+    html[data-theme="dark"] .boot-name { color: #e7ebf2; }
+    html[data-theme="dark"] .boot-bar { background: rgba(109, 135, 255, .18); }
+    html[data-theme="dark"] .boot-bar > i { background: #6d87ff; }
+    @media (prefers-reduced-motion: reduce) {
+      .boot-bar > i { animation-duration: 2s; }
+    }
+  </style>
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
+  <!-- 冷启动加载层：app.js 渲染出首帧后淡出移除；宿主侧另有原生遮罩覆盖
+       WebView2 内核初始化阶段，两者同底色，衔接无白闪。 -->
+  <div id="boot" aria-hidden="true">
+    <div class="boot-inner">
+      <img class="boot-logo" src="assets/logo.ico" alt="" onerror="this.remove()">
+      <div class="boot-name"></div>
+      <div class="boot-bar"><i></i></div>
+    </div>
+  </div>
+
   <!-- 标题栏：整条可拖动，按钮区除外 -->
   <header id="titlebar">
     <div class="drag-region" id="dragRegion">

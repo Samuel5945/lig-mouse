@@ -98,12 +98,20 @@ internal class WebUiWindow : System.Windows.Forms.Form
     private readonly WebView2 webView = new()
     {
         Dock = DockStyle.Fill,
-        DefaultBackgroundColor = SystemColors.Control,
+        DefaultBackgroundColor = BootBackColor,
     };
 
     private Timer statusTimer;
     private string lastStatusJson;
     private bool webReady;
+
+    // 原生启动遮罩：WebView2 运行时进程冷启动 + 环境创建的一两秒里，网页还没开始
+    // 绘制，前端加载层也不存在，只能由宿主铺一层与网页同底色的品牌占位，避免灰/白空窗。
+    private Panel bootOverlay;
+    private Panel bootThumb;
+    private Timer bootAnimTimer;
+    private Timer bootFallbackTimer;
+    private int bootThumbX;
 
     internal WebUiWindow()
     {
@@ -111,14 +119,224 @@ internal class WebUiWindow : System.Windows.Forms.Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.None;
         ShowInTaskbar = false;
-        BackColor = SystemColors.Control;
+        BackColor = BootBackColor;
         Text = I18n.T("无界鼠标", "Boundless Mouse");
         ClientSize = ScaledSize(1020, 700);
         MinimumSize = ScaledSize(760, 520);
         Logger.Log($"WebUiWindow ctor: DeviceDpi={DeviceDpi} client={ClientSize.Width}x{ClientSize.Height}");
 
         Controls.Add(webView);
+        BuildBootOverlay();
         _ = InitializeAsync();
+    }
+
+    // 首屏底色/文字/强调色与 wwwroot/app.css 的设计令牌一致，深浅色按
+    // UiTheme 偏好 + 系统 AppsUseLightTheme 解析。网页 CSS 加载后无缝接管。
+    private static bool IsSystemDarkTheme()
+    {
+        try
+        {
+            object value = Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme",
+                1);
+            return Convert.ToInt32(value) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsDarkBoot =>
+        UiTheme.Pref == "dark" || (UiTheme.Pref != "light" && IsSystemDarkTheme());
+
+    private static Color BootBackColor =>
+        ColorTranslator.FromHtml(IsDarkBoot ? "#14171d" : "#f5f6f8");
+
+    private static Color BootForeColor =>
+        ColorTranslator.FromHtml(IsDarkBoot ? "#e7ebf2" : "#1f2937");
+
+    private static Color BootAccentColor =>
+        ColorTranslator.FromHtml(IsDarkBoot ? "#6d87ff" : "#4f6ef7");
+
+    private int BootScale(int v) => v * DeviceDpi / 96;
+
+    private void BuildBootOverlay()
+    {
+        Color bg = BootBackColor;
+        Color fg = BootForeColor;
+        Color accent = BootAccentColor;
+
+        bootOverlay = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = bg,
+        };
+
+        int barW = BootScale(132);
+        int barH = Math.Max(2, BootScale(3));
+
+        // 外层只负责把内容块在客户区正中居中（Percent 吃掉全部剩余高度）。
+        var center = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = bg,
+            ColumnCount = 1,
+            RowCount = 1,
+        };
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        // 内层 AutoSize 紧凑块：logo / 间距 / 名称 / 间距 / 进度条。
+        // 不能直接在 Fill 表格里放 AutoSize 行——富余高度会反灌进该行，
+        // 把进度条单独顶到窗口中部；AutoSize 块自身高度即内容高，再由外层居中。
+        var stack = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Anchor = AnchorStyles.None,
+            BackColor = bg,
+            ColumnCount = 1,
+            RowCount = 5,
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        stack.RowStyles.Add(new RowStyle(SizeType.Absolute, BootScale(44)));
+        stack.RowStyles.Add(new RowStyle(SizeType.Absolute, BootScale(9)));
+        stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        stack.RowStyles.Add(new RowStyle(SizeType.Absolute, BootScale(11)));
+        stack.RowStyles.Add(new RowStyle(SizeType.Absolute, barH));
+
+        var logo = new PictureBox
+        {
+            Size = new Size(BootScale(44), BootScale(44)),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Anchor = AnchorStyles.None,
+            BackColor = bg,
+        };
+        TryLoadBootLogo(logo);
+
+        var name = new Label
+        {
+            Text = I18n.T("无界鼠标", "Boundless Mouse"),
+            ForeColor = fg,
+            BackColor = bg,
+            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold, GraphicsUnit.Point),
+            AutoSize = true,
+            Anchor = AnchorStyles.None,
+            TextAlign = ContentAlignment.MiddleCenter,
+        };
+
+        var track = new Panel
+        {
+            Size = new Size(barW, barH),
+            Anchor = AnchorStyles.None,
+            BackColor = Color.FromArgb(IsDarkBoot ? 46 : 36, accent),
+        };
+        int thumbW = BootScale(56);
+        bootThumb = new Panel
+        {
+            Size = new Size(thumbW, barH),
+            BackColor = accent,
+            Left = -thumbW,
+            Top = 0,
+        };
+        track.Controls.Add(bootThumb);
+
+        stack.Controls.Add(logo, 0, 0);
+        stack.Controls.Add(name, 0, 2);
+        stack.Controls.Add(track, 0, 4);
+        center.Controls.Add(stack, 0, 0);
+        bootOverlay.Controls.Add(center);
+
+        // 后 Add 的 Fill 控件在 z-order 上方，再显式 BringToFront 保险。
+        Controls.Add(bootOverlay);
+        bootOverlay.BringToFront();
+
+        bootThumbX = -thumbW;
+        bootAnimTimer = new Timer { Interval = 16 };
+        bootAnimTimer.Tick += (s, e) =>
+        {
+            if (bootThumb == null || bootThumb.Parent == null || bootOverlay == null)
+            {
+                return;
+            }
+
+            int trackW = bootThumb.Parent.ClientSize.Width;
+            int tw = bootThumb.Width;
+            bootThumbX += BootScale(4);
+            if (bootThumbX > trackW + tw)
+            {
+                bootThumbX = -tw;
+            }
+
+            bootThumb.Left = bootThumbX;
+        };
+        bootAnimTimer.Start();
+    }
+
+    private static void TryLoadBootLogo(PictureBox box)
+    {
+        try
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, "wwwroot", "assets", "logo.ico");
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            // 复制成独立位图后立即释放文件句柄，避免锁住 wwwroot 里的 ico。
+            using Image src = Image.FromFile(path);
+            box.Image = new Bitmap(src);
+        }
+        catch
+        {
+            // 没有 logo 时只剩文字与进度条，不影响启动。
+        }
+    }
+
+    // 前端首帧上屏（ui.ready）或兜底超时后移除原生遮罩。
+    private void HideBootOverlay()
+    {
+        if (IsDisposed || Disposing)
+        {
+            return;
+        }
+
+        if (InvokeRequired)
+        {
+            try
+            {
+                BeginInvoke((Action)HideBootOverlay);
+            }
+            catch
+            {
+            }
+
+            return;
+        }
+
+        try
+        {
+            bootAnimTimer?.Stop();
+            bootAnimTimer?.Dispose();
+            bootAnimTimer = null;
+
+            bootFallbackTimer?.Stop();
+            bootFallbackTimer?.Dispose();
+            bootFallbackTimer = null;
+
+            if (bootOverlay != null)
+            {
+                Controls.Remove(bootOverlay);
+                bootOverlay.Dispose();
+                bootOverlay = null;
+                bootThumb = null;
+            }
+        }
+        catch
+        {
+        }
     }
 
     // 句柄建好才能拿到真实显示器 DPI（ctor 时 DeviceDpi 不可靠）。
@@ -189,7 +407,24 @@ internal class WebUiWindow : System.Windows.Forms.Form
                 CoreWebView2HostResourceAccessKind.Allow);
             core.WebMessageReceived += OnWebMessage;
             core.ProcessFailed += OnProcessFailed;
-            core.Navigate($"https://{VirtualHost}/index.html");
+            core.NavigationCompleted += (s, ev) =>
+            {
+                if (!ev.IsSuccess)
+                {
+                    Logger.Log($"WebUi navigation failed: {ev.WebErrorStatus}");
+                }
+            };
+
+            // 手动深浅色通过 query 传给内联首屏脚本；system 不传，由 CSS 媒体查询处理。
+            string themeQuery = UiTheme.Pref is "light" or "dark"
+                ? "?theme=" + UiTheme.Pref
+                : string.Empty;
+            core.Navigate($"https://{VirtualHost}/index.html{themeQuery}");
+
+            // 兜底：前端脚本异常或桥无响应时，不能让原生遮罩永久挡住窗口。
+            bootFallbackTimer = new Timer { Interval = 12000 };
+            bootFallbackTimer.Tick += (s, e) => HideBootOverlay();
+            bootFallbackTimer.Start();
 
             webReady = true;
             statusTimer = new Timer { Interval = 1000 };
@@ -254,6 +489,10 @@ internal class WebUiWindow : System.Windows.Forms.Form
                     break;
                 case "window.resize":
                     StartNonClient(ResizeHit((string)payload?["edge"]));
+                    break;
+                case "ui.ready":
+                    // 前端首帧已上屏，撤掉原生启动遮罩。
+                    HideBootOverlay();
                     break;
                 case "reload":
                     if (webReady)
@@ -455,6 +694,7 @@ internal class WebUiWindow : System.Windows.Forms.Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         base.OnFormClosed(e);
+        HideBootOverlay();
         statusTimer?.Stop();
         statusTimer?.Dispose();
         statusTimer = null;
