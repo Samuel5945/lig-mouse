@@ -51,6 +51,11 @@ internal static class WebUiApi
             "key.generate" => GenerateKey(),
             "connect" => Connect(payload),
             "pointer.set" => SetPointer(payload),
+            "pointer.import" => ImportPointerTheme(payload),
+            "pointer.delete" => DeletePointerTheme(payload),
+            "pointer.restore" => RestorePointerThemes(),
+            "pointer.preview" => PointerPreview(payload),
+            "pointer.thumb" => PointerThumb(payload),
             "lang.set" => SetLang(payload),
             "theme.set" => SetTheme(payload),
             "logs.open" => OpenLogs(),
@@ -445,7 +450,7 @@ internal static class WebUiApi
             switch (pair.Key)
             {
                 case "theme":
-                    PointerFx.SetTheme(pair.Value.Value<int>());
+                    PointerFx.SetTheme(pair.Value.Value<string>());
                     break;
                 case "shakeEnlarge":
                     PointerFx.SetShakeEnlarge(pair.Value.Value<bool>());
@@ -459,12 +464,99 @@ internal static class WebUiApi
         return PointerSnapshot();
     }
 
+    /// <summary>导入主题：文件夹或 zip，弹系统选择框后交给 CursorThemeStore。</summary>
+    private static object ImportPointerTheme(JObject payload)
+    {
+        string kind = payload?.Value<string>("kind") ?? "folder";
+        return OnUiThread(() =>
+        {
+            if (string.Equals(kind, "zip", StringComparison.OrdinalIgnoreCase))
+            {
+                using OpenFileDialog dialog = new()
+                {
+                    Title = I18n.T("选择指针主题压缩包", "Choose a cursor theme archive"),
+                    Filter = I18n.T("指针主题包 (*.zip)|*.zip", "Cursor theme (*.zip)|*.zip"),
+                    CheckFileExists = true,
+                };
+                if (dialog.ShowDialog() != DialogResult.OK)
+                {
+                    return new { canceled = true };
+                }
+
+                (string id, int roles) = CursorThemeStore.ImportZip(dialog.FileName);
+                return new { canceled = false, id, roles, state = PointerSnapshot() };
+            }
+
+            using FolderBrowserDialog folder = new()
+            {
+                Description = I18n.T("选择存放 .cur / .ani 指针的文件夹", "Choose the folder containing .cur / .ani cursors"),
+                UseDescriptionForTitle = true,
+                ShowNewFolderButton = false,
+            };
+            if (folder.ShowDialog() != DialogResult.OK)
+            {
+                return new { canceled = true };
+            }
+
+            (string newId, int count) = CursorThemeStore.ImportFolder(folder.SelectedPath, null);
+            return new { canceled = false, id = newId, roles = count, state = PointerSnapshot() };
+        });
+    }
+
+    private static object DeletePointerTheme(JObject payload)
+    {
+        string id = payload?.Value<string>("id");
+        PointerFx.DeleteTheme(id);
+        return PointerSnapshot();
+    }
+
+    private static object RestorePointerThemes()
+    {
+        PointerFx.RestoreBuiltinThemes();
+        return PointerSnapshot();
+    }
+
+    /// <summary>主题卡片缩放图（96px）与 17 角色预览条（864×432），都是 data URL，前端直接塞 img.src。</summary>
+    private static object PointerPreview(JObject payload)
+    {
+        string id = payload?.Value<string>("id");
+        return new { id, preview = CursorThemeStore.PreviewDataUrl(id) };
+    }
+
+    private static object PointerThumb(JObject payload)
+    {
+        string id = payload?.Value<string>("id");
+        return new { id, thumb = CursorThemeStore.ThumbDataUrl(id) };
+    }
+
+    /// <summary>弹窗必须在 UI 线程；WebUi 消息通常已在 UI 线程，InvokeRequired 兜底。</summary>
+    private static object OnUiThread(Func<object> work)
+    {
+        System.Windows.Forms.Form form = Common.MainForm;
+        if (form == null || form.IsDisposed || !form.InvokeRequired)
+        {
+            return work();
+        }
+
+        return form.Invoke(work);
+    }
+
     private static object PointerSnapshot()
     {
         return new
         {
-            theme = PointerFx.Theme,
-            themeCount = PointerFx.ThemeCount,
+            theme = PointerFx.ThemeId,
+            themes = PointerFx.Themes().Select(t => new
+            {
+                id = t.Id,
+                nameZh = t.NameZh,
+                nameEn = t.NameEn,
+                subZh = t.SubZh,
+                subEn = t.SubEn,
+                builtin = t.Builtin,
+                deletable = !CursorThemeStore.IsSystem(t.Id),
+                roleCount = t.RoleCount,
+            }).ToList(),
             scale = PointerFx.ScalePercent,
             shakeEnlarge = PointerFx.ShakeEnlarge,
         };

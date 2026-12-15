@@ -10,9 +10,10 @@
 //       命中后把系统指针临时放大（SetSystemCursor），停下约 1.2 秒自动还原。
 //       手机触控板快速左右滑动同样触发（注入的 SendInput 移动同样会体现在
 //       GetCursorPos 里）。
-//     - 指针主题：默认 / 猫咪 / 像素复古 / 青蛙 / 圆润。各主题的 .cur/.ani 随程序内嵌
-//       （Assets\CursorThemes.resx -> 字节数组），首次使用时解包到设置目录，
-//       再对 17 个 OCR 角色逐个 LoadCursorFromFile + SetSystemCursor。
+//     - 指针主题：默认 / 猫咪 / 像素复古 / 青蛙 / 圆润 / 橘猫，以及用户自己导入的整套。
+//       主题清单由 CursorThemeStore 管（内置主题随程序内嵌，首次使用时解包到设置目录；
+//       导入主题放在 themes\{id}），除「默认」外都可删除、可导入。应用时对 17 个 OCR
+//       角色逐个 LoadCursorFromFile + SetSystemCursor。
 //     - 退出/切默认时按注册表方案文件还原全套系统光标（SPI_SETCURSORS 在本机失效）；
 //       进程异常退出后由下个会话启动时强制清理一次兜底。
 //     - 尺寸按「光标所在显示器」的 DPI 折算；显示器拓扑/缩放变化（扩展屏插拔、串流
@@ -39,19 +40,19 @@ internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
     private const string ThemeFolder = "cursors";
-    private const int AssetVersion = 12;     // v10：cat 按 alpha 生成 AND 掩码修黑底；v11：母版统一方形槽位，修 SizeNS/IBeam 等竖图合成被裁下半截；v12：cat IBeam 收窄减厚（橘节虎斑），刷新已释放光标缓存
 
     // ---------- 主题 ----------
+    // 主题不再是写死的枚举：id 由 CursorThemeStore 统一管理（内置 + 导入），
+    // 「默认」用 system 表示且不可删除，其余都可在设置页删掉/导入替换。
 
-    internal const int ThemeSystem = 0;
-    internal const int ThemeChibi = 1;
-    internal const int ThemePixel = 2;
-    internal const int ThemeFrog = 3;
-    internal const int ThemeRound = 4;
-    internal const int ThemeCat = 5;
-    internal const int ThemeCount = 6;
+    internal const string ThemeSystem = CursorThemeStore.SystemId;
+    internal const string ThemeChibi = "chibi";
+    internal const string ThemePixel = "pixel";
+    internal const string ThemeFrog = "frog";
+    internal const string ThemeRound = "round";
+    internal const string ThemeCat = "cat";
 
-    private static int theme = ThemeSystem;
+    private static string theme = ThemeSystem;
     private static int scalePercent = 100;
     private static bool shakeEnlarge = true;
 
@@ -63,19 +64,12 @@ internal static class PointerFx
     private static float dpiScale = 1f;
     private static int cursorBasePx = 32; // Win11 无障碍指针大小基准（96 DPI 下的边长）
 
-    internal static int Theme => theme;
+    internal static string ThemeId => theme;
     internal static int ScalePercent => scalePercent;
     internal static bool ShakeEnlarge => shakeEnlarge;
 
-    /// <summary>主题 -> 资源子目录名。</summary>
-    private static string ThemeSlug(int value) => value switch
-    {
-        ThemePixel => "pixel",
-        ThemeFrog => "frog",
-        ThemeRound => "round",
-        ThemeCat => "cat",
-        _ => "chibi",
-    };
+    /// <summary>主题清单（系统 / 内置 / 导入）。供设置页渲染主题网格。</summary>
+    internal static List<CursorThemeInfo> Themes() => CursorThemeStore.All();
 
     /// <summary>OCR id 与主题文件名的一一对应（Busy 没有独立 OCR id，不参与替换）。</summary>
     private static readonly (int Id, string File)[] Roles =
@@ -199,14 +193,51 @@ internal static class PointerFx
 
     // ---------- 对设置界面的写入口 ----------
 
-    internal static void SetTheme(int value)
+    internal static void SetTheme(string id)
     {
-        value = Math.Max(ThemeSystem, Math.Min(ThemeCount - 1, value));
-        Core.Logger.Log($"PointerFx: SetTheme({value})");
-        theme = value;
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            id = ThemeSystem;
+        }
+
+        id = id.Trim();
+        if (!CursorThemeStore.IsSystem(id) && !CursorThemeStore.Exists(id))
+        {
+            throw new InvalidOperationException("主题不存在：" + id);
+        }
+
+        if (CursorThemeStore.IsSystem(id))
+        {
+            id = ThemeSystem;
+        }
+
+        Core.Logger.Log($"PointerFx: SetTheme({id})");
+        theme = id;
         Save();
         ReapplyBase();
     }
+
+    /// <summary>删除主题：正在使用的先切回默认（还原系统光标），再移除。</summary>
+    internal static void DeleteTheme(string id)
+    {
+        if (CursorThemeStore.IsSystem(id))
+        {
+            throw new InvalidOperationException(I18n.T("默认指针不可删除", "The default pointer can't be deleted"));
+        }
+
+        if (string.Equals(theme, id, StringComparison.OrdinalIgnoreCase))
+        {
+            Core.Logger.Log($"PointerFx: active theme {id} deleted, fall back to system");
+            theme = ThemeSystem;
+            Save();
+            ReapplyBase();
+        }
+
+        CursorThemeStore.Delete(id);
+    }
+
+    /// <summary>恢复被删掉的内置主题（导入主题不受影响）。</summary>
+    internal static void RestoreBuiltinThemes() => CursorThemeStore.RestoreBuiltins();
 
     internal static void SetShakeEnlarge(bool on)
     {
@@ -233,7 +264,14 @@ internal static class PointerFx
 
     internal static bool Outline => true;
 
-    internal static int Style => ThemeSystem;
+    internal static int Style
+    {
+        get
+        {
+            int index = Themes().FindIndex(t => string.Equals(t.Id, theme, StringComparison.OrdinalIgnoreCase));
+            return index < 0 ? 0 : index;
+        }
+    }
 
     internal static void SetBeautify(bool on) => SetTheme(on ? ThemeChibi : ThemeSystem);
 
@@ -260,6 +298,11 @@ internal static class PointerFx
 
     internal static void SetStyle(int index)
     {
+        List<CursorThemeInfo> list = Themes();
+        if (index >= 0 && index < list.Count)
+        {
+            SetTheme(list[index].Id);
+        }
     }
 
     private static void ReapplyBase()
@@ -281,19 +324,19 @@ internal static class PointerFx
 
     // ---------- 主题解包与应用 ----------
 
-    private static void ApplyTheme(int value)
+    private static void ApplyTheme(string id)
     {
-        string dir = EnsureThemeDir(value);
+        string dir = CursorThemeStore.EnsureDir(id);
         if (dir == null)
         {
-            Core.Logger.Log($"PointerFx: theme {value} assets unavailable, keep current cursors");
+            Core.Logger.Log($"PointerFx: theme {id} assets unavailable, keep current cursors");
             return;
         }
 
         int applied = 0;
-        bool hardEdge = value == ThemePixel;
+        bool hardEdge = string.Equals(id, ThemePixel, StringComparison.OrdinalIgnoreCase);
         int basePx = BaseArrowPx;   // 只量一次：每角色都去问一遍 DPI 没必要
-        foreach ((int id, string file) in Roles)
+        foreach ((int roleId, string file) in Roles)
         {
             string path = Path.Combine(dir, file);
             if (!File.Exists(path))
@@ -303,7 +346,7 @@ internal static class PointerFx
 
             // 母版按目标尺寸重新光栅化后再加载，避免系统拉伸母版造成发虚；
             // 合成失败时退回直接加载母版（旧行为）。
-            string loadPath = CursorSynth.TrySynthesize(path, basePx, hardEdge, SynthDir(value)) ?? path;
+            string loadPath = CursorSynth.TrySynthesize(path, basePx, hardEdge, CursorThemeStore.SynthDir(id)) ?? path;
 
             // .cur/.ani 都直接按目标尺寸加载（系统缩放器热点等比、画质干净）；
             // 不能用 Cursor.DrawStretched 重绘——它对 alpha 位图做抖动，放大后
@@ -315,7 +358,7 @@ internal static class PointerFx
                 continue;
             }
 
-            if (ReplaceCursor(id, handle))
+            if (ReplaceCursor(roleId, handle))
             {
                 applied++;
             }
@@ -328,71 +371,7 @@ internal static class PointerFx
             systemCursorsReset = true;
         }
 
-        Core.Logger.Log($"PointerFx: theme {value} applied, {applied}/{Roles.Length} roles, scale={scalePercent}%");
-    }
-
-    /// <summary>按目标尺寸合成出的单尺寸光标缓存目录。</summary>
-    private static string SynthDir(int value) =>
-        Path.Combine(I18n.GetDirectory(), ThemeFolder, ThemeSlug(value) + "-rt");
-
-    /// <summary>把内嵌的 .cur/.ani 解到设置目录，返回目录；失败返回 null。</summary>
-    private static string EnsureThemeDir(int value)
-    {
-        string slug = ThemeSlug(value);
-        string dir = Path.Combine(I18n.GetDirectory(), ThemeFolder, slug);
-        try
-        {
-            Directory.CreateDirectory(dir);
-            string stamp = Path.Combine(dir, ".version");
-            bool fresh = File.Exists(stamp) && File.ReadAllText(stamp).Trim() == AssetVersion.ToString(CultureInfo.InvariantCulture);
-
-            string resName = FindCursorResourceName();
-            if (resName == null)
-            {
-                Core.Logger.Log("PointerFx: CursorThemes resource not found");
-                return null;
-            }
-
-            ResourceManager rm = new(resName, typeof(PointerFx).Assembly);   // ResourceManager 不实现 IDisposable
-            foreach ((_, string file) in Roles)
-            {
-                string target = Path.Combine(dir, file);
-                if (fresh && File.Exists(target))
-                {
-                    continue;
-                }
-
-                if (rm.GetObject(slug + "/" + file) is not byte[] bytes || bytes.Length == 0)
-                {
-                    Core.Logger.Log($"PointerFx: missing asset {slug}/{file}");
-                    return null;
-                }
-
-                File.WriteAllBytes(target, bytes);
-            }
-
-            File.WriteAllText(stamp, AssetVersion.ToString(CultureInfo.InvariantCulture));
-            return dir;
-        }
-        catch (Exception e)
-        {
-            Core.Logger.Log("PointerFx: materialize theme failed: " + e.Message);
-            return null;
-        }
-    }
-
-    /// <summary>两种构建方式（SDK / 本地 csc）资源名不同，按后缀查找。</summary>
-    private static string FindCursorResourceName()
-    {
-        foreach (string name in typeof(PointerFx).Assembly.GetManifestResourceNames())
-        {
-            if (name.EndsWith("CursorThemes.resources", StringComparison.OrdinalIgnoreCase))
-            {
-                return name[..^".resources".Length];
-            }
-        }
-
-        return null;
+        Core.Logger.Log($"PointerFx: theme {id} applied, {applied}/{Roles.Length} roles, scale={scalePercent}%");
     }
 
     // ---------- DPI ----------
@@ -540,7 +519,7 @@ internal static class PointerFx
         string path = theme == ThemeSystem
             ? GetRegistryCursorPath("Arrow") ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Cursors", "aero_arrow.cur")
-            : Path.Combine(EnsureThemeDir(theme) ?? string.Empty, "Arrow.cur");
+            : Path.Combine(CursorThemeStore.EnsureDir(theme) ?? string.Empty, "Arrow.cur");
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             return false;
@@ -551,7 +530,7 @@ internal static class PointerFx
         // 自制主题同样按目标尺寸重新光栅化；默认主题保持直接加载系统方案文件。
         string loadPath = theme == ThemeSystem
             ? path
-            : CursorSynth.TrySynthesize(path, size, theme == ThemePixel, SynthDir(theme)) ?? path;
+            : CursorSynth.TrySynthesize(path, size, theme == ThemePixel, CursorThemeStore.SynthDir(theme)) ?? path;
 
         IntPtr handle = LoadScaledCursor(loadPath, size);
         if (handle == IntPtr.Zero)
@@ -963,15 +942,18 @@ internal static class PointerFx
                 switch (key)
                 {
                     case "theme":
-                        if (int.TryParse(val, out int th))
+                        // 新格式存 id；旧格式是 0..5 的枚举，按序号迁移到对应内置 id
+                        string migratedId = MigrateThemeValue(val);
+                        if (migratedId != null)
                         {
-                            theme = Math.Max(ThemeSystem, Math.Min(ThemeCount - 1, th));
+                            theme = migratedId;
                         }
 
+                        migrated |= int.TryParse(val, out _);   // 旧格式顺手改写成 id
                         break;
                     case "beautify":
-                        // 旧版只有「美化开/关」一个开关：曾经开过的用户迁移到主题 1
-                        if (val == "1")
+                        // 旧版只有「美化开/关」一个开关：曾经开过的用户迁移到猫咪主题
+                        if (val == "1" && theme == ThemeSystem)
                         {
                             theme = ThemeChibi;
                         }
@@ -1019,6 +1001,32 @@ internal static class PointerFx
         {
             Core.Logger.Log("PointerFx save: " + e.Message);
         }
+    }
+
+    /// <summary>旧格式 theme=0..5 是写死的枚举，映射到内置 id；新格式原样返回。</summary>
+    private static string MigrateThemeValue(string val)
+    {
+        if (int.TryParse(val, out int index))
+        {
+            return index switch
+            {
+                1 => ThemeChibi,
+                2 => ThemePixel,
+                3 => ThemeFrog,
+                4 => ThemeRound,
+                5 => ThemeCat,
+                _ => ThemeSystem,
+            };
+        }
+
+        string id = val.Trim();
+        if (id.Length == 0)
+        {
+            return ThemeSystem;
+        }
+
+        // 主题可能已被删除：回退到默认，避免启动就挂在一个不存在的主题上
+        return CursorThemeStore.IsSystem(id) || CursorThemeStore.Exists(id) ? id : ThemeSystem;
     }
 
     // ---------- Win32 ----------

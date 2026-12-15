@@ -10,7 +10,8 @@
 let seq = 1;
 const pending = new Map();
 
-function bridgeCall(op, payload) {
+// timeoutMs 传 0 表示不设超时：导入主题要先弹系统选择框，用户挑文件可能远超 5 秒。
+function bridgeCall(op, payload, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
     if (!window.chrome || !window.chrome.webview) {
       reject(new Error("此页面需要在无界鼠标宿主窗口中打开。"));
@@ -20,14 +21,16 @@ function bridgeCall(op, payload) {
     const id = seq++;
     pending.set(id, { resolve, reject });
     // 回包诊断（临时）：5 秒没收到 reply 就标记到版本标签，定位桥断在哪。
-    setTimeout(() => {
-      if (pending.has(id)) {
-        pending.delete(id);
-        const label = document.getElementById("versionLabel");
-        if (label) { label.textContent = "bridge 超时: " + op + " #" + id; }
-        reject(new Error("bridge timeout: " + op));
-      }
-    }, 5000);
+    if (timeoutMs > 0) {
+      setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id);
+          const label = document.getElementById("versionLabel");
+          if (label) { label.textContent = "bridge 超时: " + op + " #" + id; }
+          reject(new Error("bridge timeout: " + op));
+        }
+      }, timeoutMs);
+    }
     window.chrome.webview.postMessage({ op, id, payload: payload || {} });
   });
 }
@@ -185,11 +188,17 @@ const DICT = {
   shakeJudge: ["判定：快速原地左右甩动（摆幅大、速度快、来回往返）。缓慢平移或来回拖滑块不会触发。", "Trigger: fast in-place left-right shaking (wide, fast, back-and-forth). Slow panning or scrubbing won't trigger it."],
   themeCard: ["指针主题", "Pointer theme"],
   themeDesc: ["整套替换系统指针：箭头、文本、调整、忙碌沙漏全部跟随所选风格；选「默认」或退出无界鼠标即还原系统指针。", "Replaces the whole system cursor set — arrow, text, resize and busy cursors follow the chosen style. Pick Default or exit the app to restore the system pointers."],
-  themeNames: [["默认", "Default"], ["猫咪", "Chibi"], ["像素", "Pixel"], ["青蛙", "Frog"], ["圆润", "Rounded"], ["橘猫", "Orange cat"]],
-  themeSubs: [["系统原样", "System"], ["Q 版猫 + 指针", "Chibi cat"], ["32px 网格", "32px grid"], ["Q 版蛙 + 双向拖拽", "Chibi frog"], ["Aero 拓扑 + 圆角", "Aero, rounded"], ["整套手绘橘猫", "Hand-drawn cat set"]],
+  themeImport: ["导入自己的主题：", "Import your own:"],
+  themeImportFolder: ["选择文件夹", "Choose folder"],
+  themeImportZip: ["选择压缩包", "Choose archive"],
+  themeRestore: ["恢复内置", "Restore built-ins"],
+  themeRestored: ["内置主题已恢复", "Built-in themes restored"],
+  themeDelete: ["删除这套主题", "Delete this theme"],
   sizeLabel: ["指针大小", "Pointer size"],
-  scaleNote: ["100% 即与系统指针一样大，最大 300%；对「猫咪 / 像素 / 青蛙 / 圆润 / 橘猫」主题生效，「默认」始终跟随系统。", "100% matches the system pointer size, up to 300%; applies to Chibi / Pixel / Frog / Rounded / Cat themes, Default always follows the system."],
+  scaleNote: ["100% 即与系统指针一样大，最大 300%；「默认」以外的主题都可用，选「默认」时始终跟随系统。", "100% matches the system pointer size, up to 300%; available for every theme except Default, which always follows the system."],
   sheetNote: ["缩略图只展示一枚代表指针；点开可看整套 17 个角色，确认后再点「使用这套」。", "A thumbnail shows one representative pointer; open it to see all 17 roles, then confirm with Use this set."],
+  sheetLoading: ["正在生成预览…", "Rendering preview…"],
+  sheetNoPreview: ["这套主题暂时无法生成预览，但可以直接应用。", "Preview unavailable for this set — you can still apply it."],
   sheetUse: ["使用这套", "Use this set"],
   sheetInUse: ["正在使用", "In use"],
   sheetClose: ["关闭", "Close"],
@@ -197,7 +206,7 @@ const DICT = {
   guideLines: [
     ["1. 打开上面的「快速晃动时临时放大指针」，在屏幕上快速左右甩动鼠标试试看。", "1. Turn on shake-to-zoom above, then shake the pointer quickly left and right on screen to try it."],
     ["2. 用手机控制电脑时，在触控板上快速左右滑动即可触发，不用满屏找指针。", "2. When controlling the PC from the phone, just swipe left and right quickly on the touchpad — no need to hunt for the pointer."],
-    ["3. 「指针主题」先点缩略图看整套 17 个指针，确认后点「使用这套」即时生效：默认 / 猫咪 / 像素 / 青蛙 / 圆润 / 橘猫。", "3. Tap a theme thumbnail to preview all 17 pointers, then hit Use this set — Default / Chibi / Pixel / Frog / Rounded / Cat."],
+    ["3. 「指针主题」先点缩略图看整套 17 个指针，确认后点「使用这套」即时生效；自带主题之外的风格可以用「选择文件夹 / 选择压缩包」导入，不满意点卡片右上角 ✕ 删除。", "3. Tap a theme thumbnail to preview all 17 pointers, then hit Use this set to apply it. Bring in other styles with Choose folder / Choose archive, and remove one with the ✕ on its card."],
     ["4. 选「默认」会立刻还原系统指针；关闭程序时无论选哪套主题都会还原，不会留在系统里。", "4. Choosing Default restores the system pointers immediately; exiting the app always restores them too, so nothing is left behind."],
     ["5. 若程序异常退出导致指针没有还原，重新打开一次无界鼠标即可恢复。", "5. If the app exits abnormally and leaves a custom pointer behind, simply start Boundless Mouse once more to restore it."],
   ],
@@ -752,28 +761,34 @@ function syncAutoStartHint() {
 
 /* ---------------- 指针页 ---------------- */
 
-// 主题卡只放一枚小缩略图（96px 透明底），整套 17 个角色放进弹层里按需展示。
-// 缩略图与预览条都在 build 时由光标文件生成，静态资源在 wwwroot/assets/。
-const THEME_THUMBS = [
-  "assets/theme-thumb-system.png",
-  "assets/theme-thumb-chibi.png",
-  "assets/theme-thumb-pixel.png",
-  "assets/theme-thumb-frog.png",
-  "assets/theme-thumb-round.png",
-  "assets/theme-thumb-cat.png",
-];
-const THEME_PREVIEWS = [
-  "assets/theme-preview-system.png",
-  "assets/theme-preview-chibi.png",
-  "assets/theme-preview-pixel.png",
-  "assets/theme-preview-frog.png",
-  "assets/theme-preview-round.png",
-  "assets/theme-preview-cat.png",
-];
-// WebView2 对静态资源走启发式缓存，更新 PNG 后 URL 不变会命中旧图——
-// 每次页面加载带一个 epoch 参数强制重新拉取（页面内保持一致，同图只拉一次）
-const ASSET_EPOCH = Date.now();
-function assetUrl(path) { return path + "?v=" + ASSET_EPOCH; }
+// 主题不再是写死的 6 项：清单由后端主题仓库给出（内置 + 导入），
+// 缩略图与 17 角色预览条都按需向后端要 data URL（缩略图和预览分开取，
+// 网格首次铺开时不用顺手生成整套预览），导入/删除后整块重渲染。
+const THEME_THUMBS = new Map();   // id -> Promise<data URL>（始终缓存 Promise，重绘/重复点击才能接着 .then）
+const THEME_PREVIEWS = new Map();
+
+function themeName(item) { return en ? item.nameEn : item.nameZh; }
+function themeSub(item) { return en ? item.subEn : item.subZh; }
+
+function themeArt(cache, op, field, id) {
+  const hit = cache.get(id);
+  if (hit) { return hit; }
+  // 注意：只能缓存 Promise，解析后不能把缓存改写成字符串——
+  // 否则重绘网格 / 再次点同一张卡时 .then 不存在，直接抛错（卡片只剩一张、点不开预览）。
+  const pending = bridgeCall(op, { id })
+    .then((r) => r && r[field] ? r[field] : "")
+    .catch(() => "");
+  cache.set(id, pending);
+  return pending;
+}
+
+function themeThumb(id) { return themeArt(THEME_THUMBS, "pointer.thumb", "thumb", id); }
+function themePreview(id) { return themeArt(THEME_PREVIEWS, "pointer.preview", "preview", id); }
+
+function clearThemeArt() {
+  THEME_THUMBS.clear();
+  THEME_PREVIEWS.clear();
+}
 
 /* 主题详情弹层：卡片里只有一枚缩略图，点开才铺开整套 17 个指针，应用在弹层里确认 */
 let pointerSheet = null;
@@ -799,15 +814,16 @@ function ensurePointerSheet() {
     if (e.key === "Escape" && !root.hidden) { close(); }
   });
   applyBtn.addEventListener("click", async () => {
-    const i = pointerSheet.index;
-    if (i === state.pointer.theme || refs.pointerBusy) { close(); return; }
+    const id = pointerSheet.id;
+    if (!id || id === state.pointer.theme || refs.pointerBusy) { close(); return; }
     const previous = state.pointer.theme;
     refs.pointerBusy = true;
     applyBtn.disabled = true;
-    refs.themeCards.forEach((item) => { item.disabled = true; });
+    refs.themeCards.forEach((item) => { item.card.disabled = true; });
     showFeedback(refs.pointerFeedback, "");
     try {
-      state.pointer = await bridgeCall("pointer.set", { theme: i });
+      state.pointer = await bridgeCall("pointer.set", { theme: id });
+      syncPointerRows();
       close();
     } catch (ex) {
       state.pointer.theme = previous;
@@ -819,17 +835,29 @@ function ensurePointerSheet() {
     }
   });
   document.body.append(root);
-  pointerSheet = { root, title, sub, img, applyBtn, index: 0 };
+  pointerSheet = { root, title, sub, img, note, applyBtn, id: "" };
   return pointerSheet;
 }
 
-function openPointerSheet(i) {
+function openPointerSheet(id) {
+  const item = (state.pointer.themes || []).find((x) => x.id === id);
+  if (!item) { return; }
   const sheet = ensurePointerSheet();
-  sheet.index = i;
-  sheet.title.textContent = t(DICT.themeNames[i]);
-  sheet.sub.textContent = t(DICT.themeSubs[i]);
-  sheet.img.src = assetUrl(THEME_PREVIEWS[i]);
-  const active = i === state.pointer.theme;
+  sheet.id = id;
+  sheet.title.textContent = themeName(item);
+  sheet.sub.textContent = themeSub(item);
+  sheet.img.removeAttribute("src");
+  sheet.note.textContent = t(DICT.sheetLoading);
+  themePreview(id).then((preview) => {
+    if (sheet.id !== id) { return; }
+    if (preview) {
+      sheet.img.src = preview;
+      sheet.note.textContent = t(DICT.sheetNote);
+    } else {
+      sheet.note.textContent = t(DICT.sheetNoPreview);
+    }
+  });
+  const active = id === state.pointer.theme;
   sheet.applyBtn.textContent = active ? t(DICT.sheetInUse) : t(DICT.sheetUse);
   sheet.applyBtn.disabled = active;
   sheet.root.hidden = false;
@@ -859,20 +887,20 @@ function buildPointerPage(page) {
   themeCard.append(el("div", { class: "card-row", style: "font-size:12.5px;color:var(--text-2);line-height:1.6", text: t(DICT.themeDesc) }));
 
   refs.themeCards = [];
-  const grid = el("div", { class: "theme-grid" });
-  THEME_THUMBS.forEach((src, i) => {
-    const card = el("button", { class: "theme-card" });
-    const img = el("img", { class: "theme-thumb", src: assetUrl(src), alt: t(DICT.themeNames[i]) });
-    card.append(
-      img,
-      el("div", { class: "theme-name", text: t(DICT.themeNames[i]) }),
-      el("div", { class: "theme-sub", text: t(DICT.themeSubs[i]) }));
-    // 点卡片先展开整套指针，应用放在弹层里确认，避免误触换掉系统光标
-    card.addEventListener("click", () => openPointerSheet(i));
-    refs.themeCards.push(card);
-    grid.append(card);
-  });
-  themeCard.append(el("div", { class: "card-row" }, grid));
+  refs.themeGrid = el("div", { class: "theme-grid" });
+  renderThemeGrid();
+
+  const importFolderBtn = el("button", { class: "btn small", type: "button", text: t(DICT.themeImportFolder) });
+  const importZipBtn = el("button", { class: "btn small", type: "button", text: t(DICT.themeImportZip) });
+  const restoreBtn = el("button", { class: "btn small", type: "button", text: t(DICT.themeRestore) });
+  importFolderBtn.addEventListener("click", () => importTheme("folder"));
+  importZipBtn.addEventListener("click", () => importTheme("zip"));
+  restoreBtn.addEventListener("click", () => restoreBuiltinThemes());
+  const tools = el("div", { class: "theme-tools" },
+    el("div", { class: "theme-tools-label", text: t(DICT.themeImport) }),
+    importFolderBtn, importZipBtn, restoreBtn);
+
+  themeCard.append(el("div", { class: "card-row" }, tools), el("div", { class: "card-row" }, refs.themeGrid));
 
   // 指针大小滑条（对猫咪/像素主题生效；默认主题跟随系统尺寸）
   refs.scaleRange = el("input", { type: "range", min: "100", max: "300", step: "10" });
@@ -885,7 +913,7 @@ function buildPointerPage(page) {
     const requested = Number(refs.scaleRange.value);
     refs.pointerBusy = true;
     refs.scaleRange.disabled = true;
-    refs.themeCards.forEach((item) => { item.disabled = true; });
+    refs.themeCards.forEach((item) => { item.card.disabled = true; });
     try {
       state.pointer = await bridgeCall("pointer.set", { scale: requested });
       showFeedback(refs.pointerFeedback, "");
@@ -918,16 +946,138 @@ function buildPointerPage(page) {
   syncPointerRows();
 }
 
+function renderThemeGrid() {
+  const grid = refs.themeGrid;
+  if (!grid) { return; }
+
+  grid.textContent = "";
+  refs.themeCards = [];
+  const list = (state.pointer && state.pointer.themes) || [];
+  list.forEach((item) => {
+    const img = el("img", { class: "theme-thumb", alt: "" });
+    const card = el("button", { class: "theme-card", type: "button" },
+      img,
+      el("div", { class: "theme-name", text: themeName(item) }),
+      el("div", { class: "theme-sub", text: themeSub(item) }));
+
+    // 除「默认」外都可删除：内置的删了记 hidden，导入的整目录移除
+    if (item.deletable) {
+      const del = el("span", {
+        class: "theme-del",
+        role: "button",
+        tabindex: "0",
+        title: t(DICT.themeDelete),
+        "aria-label": t(DICT.themeDelete),
+        text: "✕",
+      });
+      const fire = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        removeTheme(item);
+      };
+      del.addEventListener("click", fire);
+      del.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { fire(e); }
+      });
+      card.append(del);
+    }
+
+    // 点卡片先展开整套指针，应用放在弹层里确认，避免误触换掉系统光标
+    card.addEventListener("click", () => openPointerSheet(item.id));
+    refs.themeCards.push({ id: item.id, card, img });
+    grid.append(card);
+
+    themeThumb(item.id).then((thumb) => {
+      if (thumb) { img.src = thumb; }
+    });
+  });
+}
+
+function applyPointerState(next) {
+  state.pointer = next;
+  renderThemeGrid();
+  syncPointerRows();
+}
+
+async function removeTheme(item) {
+  if (refs.pointerBusy) { return; }
+  const name = themeName(item);
+  const text = item.builtin
+    ? (en
+      ? `Delete the built-in theme “${name}”? You can add it back with Restore built-in themes.`
+      : `删除内置主题「${name}」？之后可以用「恢复内置主题」加回来。`)
+    : (en
+      ? `Delete “${name}”? Its cursor files are removed from this PC.`
+      : `删除「${name}」？指针文件会从本机移除，之后可以重新导入。`);
+  if (!await confirmModal(text, t(DICT.themeDelete))) { return; }
+
+  refs.pointerBusy = true;
+  showFeedback(refs.pointerFeedback, "");
+  try {
+    const next = await bridgeCall("pointer.delete", { id: item.id });
+    THEME_THUMBS.delete(item.id);
+    THEME_PREVIEWS.delete(item.id);
+    applyPointerState(next);
+    showFeedback(refs.pointerFeedback, en ? `Deleted “${name}”` : `已删除「${name}」`, "ok");
+  } catch (ex) {
+    showFeedback(refs.pointerFeedback, ex.message, "err");
+  } finally {
+    refs.pointerBusy = false;
+    syncPointerRows();
+  }
+}
+
+async function importTheme(kind) {
+  if (refs.pointerBusy) { return; }
+  refs.pointerBusy = true;
+  showFeedback(refs.pointerFeedback, "");
+  try {
+    const res = await bridgeCall("pointer.import", { kind }, 0);   // 弹窗选择可能很久，不设超时
+    if (res && res.canceled) { return; }
+    clearThemeArt();
+    applyPointerState(res.state);
+    const item = (res.state.themes || []).find((x) => x.id === res.id);
+    const name = item ? themeName(item) : res.id;
+    showFeedback(
+      refs.pointerFeedback,
+      en ? `Imported “${name}”: ${res.roles} cursors` : `已导入「${name}」：${res.roles} 个指针`,
+      "ok");
+  } catch (ex) {
+    showFeedback(refs.pointerFeedback, ex.message, "err");
+  } finally {
+    refs.pointerBusy = false;
+    syncPointerRows();
+  }
+}
+
+async function restoreBuiltinThemes() {
+  if (refs.pointerBusy) { return; }
+  refs.pointerBusy = true;
+  showFeedback(refs.pointerFeedback, "");
+  try {
+    const next = await bridgeCall("pointer.restore");
+    clearThemeArt();
+    applyPointerState(next);
+    showFeedback(refs.pointerFeedback, t(DICT.themeRestored), "ok");
+  } catch (ex) {
+    showFeedback(refs.pointerFeedback, ex.message, "err");
+  } finally {
+    refs.pointerBusy = false;
+    syncPointerRows();
+  }
+}
+
 function syncPointerRows() {
-  const p = state.pointer;
+  const p = state.pointer || {};
   refs.shakeToggle.set(p.shakeEnlarge);
-  refs.themeCards.forEach((card, i) => {
-    card.classList.toggle("active", i === p.theme);
+  (refs.themeCards || []).forEach(({ id, card }) => {
+    const active = id === p.theme;
+    card.classList.toggle("active", active);
     card.disabled = !!refs.pointerBusy;
-    card.setAttribute("aria-pressed", i === p.theme ? "true" : "false");
+    card.setAttribute("aria-pressed", active ? "true" : "false");
   });
   if (refs.scaleRange) {
-    const custom = p.theme !== 0;
+    const custom = !!p.theme && p.theme !== "system";
     const scaleEnabled = custom && !refs.pointerBusy;
     refs.scaleRange.value = p.scale || 100;
     refs.scaleValue.textContent = (p.scale || 100) + "%";
