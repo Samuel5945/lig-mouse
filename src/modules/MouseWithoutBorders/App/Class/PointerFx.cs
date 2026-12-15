@@ -39,7 +39,7 @@ internal static class PointerFx
 {
     private const string FileName = "pointer.txt";
     private const string ThemeFolder = "cursors";
-    private const int AssetVersion = 8;      // 资源内容变了就 +1，强制重新解包
+    private const int AssetVersion = 11;     // v10：cat 按 alpha 生成 AND 掩码修黑底；v11：母版统一方形槽位，修 SizeNS/IBeam 等竖图合成被裁下半截
 
     // ---------- 主题 ----------
 
@@ -48,7 +48,8 @@ internal static class PointerFx
     internal const int ThemePixel = 2;
     internal const int ThemeFrog = 3;
     internal const int ThemeRound = 4;
-    internal const int ThemeCount = 5;
+    internal const int ThemeCat = 5;
+    internal const int ThemeCount = 6;
 
     private static int theme = ThemeSystem;
     private static int scalePercent = 100;
@@ -72,6 +73,7 @@ internal static class PointerFx
         ThemePixel => "pixel",
         ThemeFrog => "frog",
         ThemeRound => "round",
+        ThemeCat => "cat",
         _ => "chibi",
     };
 

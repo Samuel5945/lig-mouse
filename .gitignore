@@ -26,3 +26,6 @@ build-local/ResourceGen/refs.rsp
 *.jks
 *.keystore
 mobile/keystore/
+
+# 橘猫指针本地设计源（母版/各尺寸导出/预览截图/压缩包），运行时资源已在 App/Assets 内
+/cat-cursor/

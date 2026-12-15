@@ -216,4 +216,56 @@
   <data name="round/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>Cursors\round\Wait.ani;System.Byte[], mscorlib</value>
   </data>
+  <data name="cat/AppStarting.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\AppStarting.ani;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/Arrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\Arrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/Crosshair.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\Crosshair.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/Hand.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\Hand.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/Help.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\Help.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/IBeam.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\IBeam.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/NWPen.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\NWPen.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/No.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\No.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/Person.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\Person.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/Pin.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\Pin.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/SizeAll.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\SizeAll.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/SizeNESW.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\SizeNESW.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/SizeNS.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\SizeNS.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/SizeNWSE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\SizeNWSE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/SizeWE.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\SizeWE.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/UpArrow.cur" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\UpArrow.cur;System.Byte[], mscorlib</value>
+  </data>
+  <data name="cat/Wait.ani" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>Cursors\cat\Wait.ani;System.Byte[], mscorlib</value>
+  </data>
 </root>
+

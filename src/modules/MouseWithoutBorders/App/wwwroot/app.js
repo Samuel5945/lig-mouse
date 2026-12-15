@@ -185,15 +185,19 @@ const DICT = {
   shakeJudge: ["判定：快速原地左右甩动（摆幅大、速度快、来回往返）。缓慢平移或来回拖滑块不会触发。", "Trigger: fast in-place left-right shaking (wide, fast, back-and-forth). Slow panning or scrubbing won't trigger it."],
   themeCard: ["指针主题", "Pointer theme"],
   themeDesc: ["整套替换系统指针：箭头、文本、调整、忙碌沙漏全部跟随所选风格；选「默认」或退出无界鼠标即还原系统指针。", "Replaces the whole system cursor set — arrow, text, resize and busy cursors follow the chosen style. Pick Default or exit the app to restore the system pointers."],
-  themeNames: [["默认", "Default"], ["猫咪", "Chibi"], ["像素", "Pixel"], ["青蛙", "Frog"], ["圆润", "Rounded"]],
-  themeSubs: [["系统原样", "System"], ["Q 版猫 + 指针", "Chibi cat"], ["32px 网格", "32px grid"], ["Q 版蛙 + 双向拖拽", "Chibi frog"], ["Aero 拓扑 + 圆角", "Aero, rounded"]],
+  themeNames: [["默认", "Default"], ["猫咪", "Chibi"], ["像素", "Pixel"], ["青蛙", "Frog"], ["圆润", "Rounded"], ["橘猫", "Orange cat"]],
+  themeSubs: [["系统原样", "System"], ["Q 版猫 + 指针", "Chibi cat"], ["32px 网格", "32px grid"], ["Q 版蛙 + 双向拖拽", "Chibi frog"], ["Aero 拓扑 + 圆角", "Aero, rounded"], ["整套手绘橘猫", "Hand-drawn cat set"]],
   sizeLabel: ["指针大小", "Pointer size"],
-  scaleNote: ["100% 即与系统指针一样大，最大 300%；对「猫咪 / 像素 / 青蛙 / 圆润」主题生效，「默认」始终跟随系统。", "100% matches the system pointer size, up to 300%; applies to Chibi / Pixel / Frog / Rounded themes, Default always follows the system."],
+  scaleNote: ["100% 即与系统指针一样大，最大 300%；对「猫咪 / 像素 / 青蛙 / 圆润 / 橘猫」主题生效，「默认」始终跟随系统。", "100% matches the system pointer size, up to 300%; applies to Chibi / Pixel / Frog / Rounded / Cat themes, Default always follows the system."],
+  sheetNote: ["缩略图只展示一枚代表指针；点开可看整套 17 个角色，确认后再点「使用这套」。", "A thumbnail shows one representative pointer; open it to see all 17 roles, then confirm with Use this set."],
+  sheetUse: ["使用这套", "Use this set"],
+  sheetInUse: ["正在使用", "In use"],
+  sheetClose: ["关闭", "Close"],
   guideCard: ["使用引导", "Guide"],
   guideLines: [
     ["1. 打开上面的「快速晃动时临时放大指针」，在屏幕上快速左右甩动鼠标试试看。", "1. Turn on shake-to-zoom above, then shake the pointer quickly left and right on screen to try it."],
     ["2. 用手机控制电脑时，在触控板上快速左右滑动即可触发，不用满屏找指针。", "2. When controlling the PC from the phone, just swipe left and right quickly on the touchpad — no need to hunt for the pointer."],
-    ["3. 「指针主题」点一下即时生效：默认 / 猫咪 / 像素 / 青蛙 / 圆润，切换后鼠标移到别处看一眼即可。", "3. Pointer theme applies instantly: Default / Chibi / Pixel / Frog / Rounded — just move the pointer somewhere to see it."],
+    ["3. 「指针主题」先点缩略图看整套 17 个指针，确认后点「使用这套」即时生效：默认 / 猫咪 / 像素 / 青蛙 / 圆润 / 橘猫。", "3. Tap a theme thumbnail to preview all 17 pointers, then hit Use this set — Default / Chibi / Pixel / Frog / Rounded / Cat."],
     ["4. 选「默认」会立刻还原系统指针；关闭程序时无论选哪套主题都会还原，不会留在系统里。", "4. Choosing Default restores the system pointers immediately; exiting the app always restores them too, so nothing is left behind."],
     ["5. 若程序异常退出导致指针没有还原，重新打开一次无界鼠标即可恢复。", "5. If the app exits abnormally and leaves a custom pointer behind, simply start Boundless Mouse once more to restore it."],
   ],
@@ -748,19 +752,88 @@ function syncAutoStartHint() {
 
 /* ---------------- 指针页 ---------------- */
 
-// 主题预览：整套 17 个角色渲染成一张预览条（build 时由光标文件生成，
-// 静态资源在 wwwroot/assets/，透明底，浏览器缩放展示）
+// 主题卡只放一枚小缩略图（96px 透明底），整套 17 个角色放进弹层里按需展示。
+// 缩略图与预览条都在 build 时由光标文件生成，静态资源在 wwwroot/assets/。
+const THEME_THUMBS = [
+  "assets/theme-thumb-system.png",
+  "assets/theme-thumb-chibi.png",
+  "assets/theme-thumb-pixel.png",
+  "assets/theme-thumb-frog.png",
+  "assets/theme-thumb-round.png",
+  "assets/theme-thumb-cat.png",
+];
 const THEME_PREVIEWS = [
   "assets/theme-preview-system.png",
   "assets/theme-preview-chibi.png",
   "assets/theme-preview-pixel.png",
   "assets/theme-preview-frog.png",
   "assets/theme-preview-round.png",
+  "assets/theme-preview-cat.png",
 ];
 // WebView2 对静态资源走启发式缓存，更新 PNG 后 URL 不变会命中旧图——
 // 每次页面加载带一个 epoch 参数强制重新拉取（页面内保持一致，同图只拉一次）
 const ASSET_EPOCH = Date.now();
 function assetUrl(path) { return path + "?v=" + ASSET_EPOCH; }
+
+/* 主题详情弹层：卡片里只有一枚缩略图，点开才铺开整套 17 个指针，应用在弹层里确认 */
+let pointerSheet = null;
+function ensurePointerSheet() {
+  if (pointerSheet) { return pointerSheet; }
+  const mask = el("div", { class: "sheet-mask" });
+  const title = el("div", { class: "sheet-title" });
+  const sub = el("div", { class: "sheet-sub" });
+  const img = el("img", { class: "sheet-img", alt: "" });
+  const note = el("div", { class: "sheet-note", text: t(DICT.sheetNote) });
+  const applyBtn = el("button", { class: "btn primary small", text: t(DICT.sheetUse) });
+  const closeBtn = el("button", { class: "btn small", text: t(DICT.sheetClose) });
+  const card = el("div", { class: "sheet-card" },
+    el("div", { class: "sheet-head" }, title, sub),
+    img,
+    note,
+    el("div", { class: "sheet-actions" }, closeBtn, applyBtn));
+  const root = el("div", { class: "pointer-sheet", hidden: "" }, mask, card);
+  const close = () => { root.hidden = true; };
+  mask.addEventListener("click", close);
+  closeBtn.addEventListener("click", close);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !root.hidden) { close(); }
+  });
+  applyBtn.addEventListener("click", async () => {
+    const i = pointerSheet.index;
+    if (i === state.pointer.theme || refs.pointerBusy) { close(); return; }
+    const previous = state.pointer.theme;
+    refs.pointerBusy = true;
+    applyBtn.disabled = true;
+    refs.themeCards.forEach((item) => { item.disabled = true; });
+    showFeedback(refs.pointerFeedback, "");
+    try {
+      state.pointer = await bridgeCall("pointer.set", { theme: i });
+      close();
+    } catch (ex) {
+      state.pointer.theme = previous;
+      showFeedback(refs.pointerFeedback, ex.message, "err");
+    } finally {
+      refs.pointerBusy = false;
+      applyBtn.disabled = false;
+      syncPointerRows();
+    }
+  });
+  document.body.append(root);
+  pointerSheet = { root, title, sub, img, applyBtn, index: 0 };
+  return pointerSheet;
+}
+
+function openPointerSheet(i) {
+  const sheet = ensurePointerSheet();
+  sheet.index = i;
+  sheet.title.textContent = t(DICT.themeNames[i]);
+  sheet.sub.textContent = t(DICT.themeSubs[i]);
+  sheet.img.src = assetUrl(THEME_PREVIEWS[i]);
+  const active = i === state.pointer.theme;
+  sheet.applyBtn.textContent = active ? t(DICT.sheetInUse) : t(DICT.sheetUse);
+  sheet.applyBtn.disabled = active;
+  sheet.root.hidden = false;
+}
 
 
 function buildPointerPage(page) {
@@ -787,29 +860,15 @@ function buildPointerPage(page) {
 
   refs.themeCards = [];
   const grid = el("div", { class: "theme-grid" });
-  THEME_PREVIEWS.forEach((src, i) => {
+  THEME_THUMBS.forEach((src, i) => {
     const card = el("button", { class: "theme-card" });
-    const img = el("img", { src: assetUrl(src), alt: t(DICT.themeNames[i]) });
+    const img = el("img", { class: "theme-thumb", src: assetUrl(src), alt: t(DICT.themeNames[i]) });
     card.append(
       img,
       el("div", { class: "theme-name", text: t(DICT.themeNames[i]) }),
       el("div", { class: "theme-sub", text: t(DICT.themeSubs[i]) }));
-    card.addEventListener("click", async () => {
-      if (i === state.pointer.theme || refs.pointerBusy) { return; }
-      const previous = state.pointer.theme;
-      refs.pointerBusy = true;
-      refs.themeCards.forEach((item) => { item.disabled = true; });
-      showFeedback(refs.pointerFeedback, "");
-      try {
-        state.pointer = await bridgeCall("pointer.set", { theme: i });
-      } catch (ex) {
-        state.pointer.theme = previous;
-        showFeedback(refs.pointerFeedback, ex.message, "err");
-      } finally {
-        refs.pointerBusy = false;
-        syncPointerRows();
-      }
-    });
+    // 点卡片先展开整套指针，应用放在弹层里确认，避免误触换掉系统光标
+    card.addEventListener("click", () => openPointerSheet(i));
     refs.themeCards.push(card);
     grid.append(card);
   });

@@ -82,6 +82,30 @@ function Draw-Strip($paths, $outPath, $interp) {
     $g.Dispose(); $bmp.Dispose()
 }
 
+# 单个图标预览（主题卡里的小缩略图）：96px 画布居中画一枚 80px 光标，透明底
+function Draw-Thumb($path, $outPath, $interp) {
+    $canvas = 96; $drawPx = 80
+    $bmp = New-Object System.Drawing.Bitmap ($canvas), ($canvas)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.Clear([System.Drawing.Color]::Transparent)
+    $g.InterpolationMode = $interp
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+    $h = [PrevApi]::LoadImage([IntPtr]::Zero, $path, 2, $drawPx, $drawPx, 0x10)
+    if ($h -ne [IntPtr]::Zero) {
+        $copy = [PrevApi]::CopyIcon($h)
+        [void][PrevApi]::DestroyIcon($h)
+        if ($copy -ne [IntPtr]::Zero) {
+            $cursor = New-Object System.Windows.Forms.Cursor($copy)
+            $off = [int](($canvas - $drawPx) / 2)
+            $cursor.Draw($g, (New-Object System.Drawing.Rectangle ($off), ($off), ($drawPx), ($drawPx)))
+            $cursor.Dispose()
+        }
+    }
+    $bmp.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    Write-Output ("wrote {0} ({1}x{2})" -f $outPath, $bmp.Width, $bmp.Height)
+    $g.Dispose(); $bmp.Dispose()
+}
+
 function Get-SchemeFile($entry) {
     if ($entry.reg) {
         try {
@@ -97,13 +121,29 @@ function Get-SchemeFile($entry) {
 }
 
 # theme strips: native art, single resample to display size
-foreach ($slug in @('chibi', 'pixel')) {
+foreach ($slug in @('chibi', 'pixel', 'cat')) {
     $interp = if ($slug -eq 'pixel') { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor }
               else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic }
     $paths = @()
     foreach ($e in $order) { $paths += (Join-Path (Join-Path $curDir $slug) $e.n) }
     Draw-Strip $paths (Join-Path $outDir ("theme-preview-{0}.png" -f $slug)) $interp
 }
+
+# 主题卡缩略图：每套只画一枚代表光标（缩略、统一 96px 画布）
+# 橘猫主题用「文字选择」以外的全身橘猫（Hand），其余主题用箭头，方便一眼分辨风格
+$thumbs = @(
+    @{ slug = 'chibi'; file = 'Arrow.cur' },
+    @{ slug = 'pixel'; file = 'Arrow.cur' },
+    @{ slug = 'cat';   file = 'Hand.cur' },
+    @{ slug = 'frog';  file = 'Arrow.cur' },
+    @{ slug = 'round'; file = 'Arrow.cur' }
+)
+foreach ($t in $thumbs) {
+    $interp = if ($t.slug -eq 'pixel') { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor }
+              else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic }
+    Draw-Thumb (Join-Path (Join-Path $curDir $t.slug) $t.file) (Join-Path $outDir ("theme-thumb-{0}.png" -f $t.slug)) $interp
+}
+Draw-Thumb (Get-SchemeFile $order[0]) (Join-Path $outDir 'theme-thumb-system.png') ([System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic)
 
 # system strip: registry scheme files (never the live slot - it may be replaced).
 # IBeam 不是例外：aero 方案没有 IBeam 值，系统自己落到 Windows\Cursors\beam_r.cur
