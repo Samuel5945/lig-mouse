@@ -121,7 +121,8 @@ function Get-SchemeFile($entry) {
 }
 
 # theme strips: native art, single resample to display size
-foreach ($slug in @('chibi', 'pixel', 'cat')) {
+# cat 不在本循环里：见文件末尾对 gen-previews-cat.py 的调用
+foreach ($slug in @('chibi', 'pixel')) {
     $interp = if ($slug -eq 'pixel') { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor }
               else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic }
     $paths = @()
@@ -134,7 +135,6 @@ foreach ($slug in @('chibi', 'pixel', 'cat')) {
 $thumbs = @(
     @{ slug = 'chibi'; file = 'Arrow.cur' },
     @{ slug = 'pixel'; file = 'Arrow.cur' },
-    @{ slug = 'cat';   file = 'Hand.cur' },
     @{ slug = 'frog';  file = 'Arrow.cur' },
     @{ slug = 'round'; file = 'Arrow.cur' }
 )
@@ -153,3 +153,17 @@ foreach ($e in $order) {
     $paths += (Get-SchemeFile $e)
 }
 Draw-Strip $paths (Join-Path $outDir 'theme-preview-system.png') ([System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic)
+
+# cat 主题交由 Python 合成：Cursor.Draw 在本机只栅格化约 64px 且偏格左上，
+# 会让 Size/No 等细长角色在预览里显小偏位（实机由系统按真实 DPI 渲染，是正常的）。
+# gen-previews-cat.py 直接解 .cur/.ani 的 256 最大帧，按内容长边视觉归一居中。
+$py = Get-Command python -ErrorAction SilentlyContinue
+if (-not $py) { $py = Get-Command py -ErrorAction SilentlyContinue }
+if ($py) {
+    & $py.Source (Join-Path $PSScriptRoot 'gen-previews-cat.py')
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "gen-previews-cat.py 失败（退出码 $LASTEXITCODE），cat 预览未更新；需要 Pillow：python -m pip install pillow"
+    }
+} else {
+    Write-Warning "未找到 python，跳过 cat 预览（需 python + Pillow 才能生成 theme-preview-cat.png / theme-thumb-cat.png）"
+}
