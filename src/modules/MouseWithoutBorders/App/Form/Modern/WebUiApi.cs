@@ -95,6 +95,7 @@ internal static class WebUiApi
             clipNetStatus = Setting.Values.ShowClipNetStatus,
             autoStartOn = AutoStart.Enabled,
             autoStartRegistered = AutoStart.IsRegistered,
+            phoneSendEqualsPc = PhoneSendMode.SendEqualsPc,
             theme = UiTheme.Pref,
             pointer = PointerSnapshot(),
         };
@@ -218,6 +219,9 @@ internal static class WebUiApi
                 break;
             case "clipNetStatus":
                 Setting.Values.ShowClipNetStatus = value;
+                break;
+            case "phoneSendEqualsPc":
+                PhoneSendMode.SendEqualsPc = value;
                 break;
             default:
                 throw new WebUiApiException("Unknown setting: " + name);

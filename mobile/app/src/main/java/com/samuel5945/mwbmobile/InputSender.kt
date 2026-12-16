@@ -105,12 +105,53 @@ class InputSender(private val host: MwbInputHost) {
         host.sendKey(vk, ext or MwbProtocol.LLKHF_UP)
     }
 
-    /** Ctrl 组合键：剪切 Ctrl+X / 复制 Ctrl+C / 粘贴 Ctrl+V / 全选 Ctrl+A。 */
+    /** Ctrl 组合键：剪切 Ctrl+X / 复制 Ctrl+C / 粘贴 Ctrl+V / 全选 Ctrl+A 等。 */
     fun ctrlPlus(vk: Int) {
         host.sendKey(MwbProtocol.VK_CONTROL, 0)
         host.sendKey(vk, 0)
         host.sendKey(vk, MwbProtocol.LLKHF_UP)
         host.sendKey(MwbProtocol.VK_CONTROL, MwbProtocol.LLKHF_UP)
+    }
+
+    /** Ctrl+Shift+V 等 Ctrl+Shift 组合键。 */
+    fun ctrlShiftPlus(vk: Int) {
+        host.sendKey(MwbProtocol.VK_CONTROL, 0)
+        host.sendKey(MwbProtocol.VK_SHIFT, 0)
+        host.sendKey(vk, 0)
+        host.sendKey(vk, MwbProtocol.LLKHF_UP)
+        host.sendKey(MwbProtocol.VK_SHIFT, MwbProtocol.LLKHF_UP)
+        host.sendKey(MwbProtocol.VK_CONTROL, MwbProtocol.LLKHF_UP)
+    }
+
+    /** Alt+Tab / Alt+F4 等 Alt 组合键。 */
+    fun altPlus(vk: Int, extended: Boolean = false) {
+        val ext = if (extended) MwbProtocol.LLKHF_EXTENDED else 0
+        host.sendKey(MwbProtocol.VK_MENU, 0)
+        host.sendKey(vk, ext)
+        host.sendKey(vk, ext or MwbProtocol.LLKHF_UP)
+        host.sendKey(MwbProtocol.VK_MENU, MwbProtocol.LLKHF_UP)
+    }
+
+    /** Win+D / Win+L / Win+E 等 Win 组合键（Win 键本身是扩展键）。 */
+    fun winPlus(vk: Int) {
+        host.sendKey(MwbProtocol.VK_LWIN, MwbProtocol.LLKHF_EXTENDED)
+        host.sendKey(vk, 0)
+        host.sendKey(vk, MwbProtocol.LLKHF_UP)
+        host.sendKey(MwbProtocol.VK_LWIN, MwbProtocol.LLKHF_EXTENDED or MwbProtocol.LLKHF_UP)
+    }
+
+    /** 单按 Win 键（开始菜单）。 */
+    fun winKey() {
+        val ext = MwbProtocol.LLKHF_EXTENDED
+        host.sendKey(MwbProtocol.VK_LWIN, ext)
+        host.sendKey(MwbProtocol.VK_LWIN, ext or MwbProtocol.LLKHF_UP)
+    }
+
+    /** 手机「发送」动作的提交回车：带自定义标记，PC 端按开关决定提交或只输入到输入框。 */
+    fun submitKey() {
+        val flag = MwbProtocol.CUSTOM_PHONE_SEND
+        host.sendKey(MwbProtocol.VK_RETURN, flag)
+        host.sendKey(MwbProtocol.VK_RETURN, flag or MwbProtocol.LLKHF_UP)
     }
 
     /** Shift+Enter：聊天/输入框内换行（不提交消息）。 */

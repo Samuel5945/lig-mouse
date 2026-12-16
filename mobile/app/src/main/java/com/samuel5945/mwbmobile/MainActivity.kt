@@ -679,6 +679,7 @@ fun TouchpadScreen(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mwb", Context.MODE_PRIVATE) }
     val imm = remember {
         context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
     }
@@ -758,7 +759,7 @@ fun TouchpadScreen(
                             sender.sendText(line)
                         }
                         if (fallbackLines.isNotEmpty()) {
-                            sender.tapKey(MwbProtocol.VK_RETURN)
+                            sender.submitKey()
                         }
                     } else {
                         // 小图：PC 端已粘贴本体（无路径）；大图（>8MB）与视频/文件：注入电脑路径
@@ -776,7 +777,7 @@ fun TouchpadScreen(
                             sender.sendText(line)
                         }
                         if (msgLines.size > 1 || committed != null || extra.isNotBlank()) {
-                            sender.tapKey(MwbProtocol.VK_RETURN)
+                            sender.submitKey()
                         }
                     }
                 }
@@ -795,7 +796,7 @@ fun TouchpadScreen(
             return
         }
         sender.sendText(text)
-        sender.tapKey(MwbProtocol.VK_RETURN)
+        sender.submitKey()
         focusManager.clearFocus()
     }
 
@@ -895,44 +896,14 @@ fun TouchpadScreen(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
 
-        // 快捷键行
-        val haptic = LocalHapticFeedback.current
-        LazyRow(
+        // 快捷键行：可编辑、可拖动排序（顺序与隐藏项存在 prefs 中）
+        KeyToolbar(
+            sender = sender,
+            prefs = prefs,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val keys = listOf(
-                t("剪切", "Cut") to { sender.ctrlPlus(MwbProtocol.VK_X) },  // keep zh label fallback
-                t("复制", "Copy") to { sender.ctrlPlus(MwbProtocol.VK_C) },
-                t("粘贴", "Paste") to { sender.ctrlPlus(MwbProtocol.VK_V) },
-                t("全选", "Select all") to { sender.ctrlPlus(MwbProtocol.VK_A) },
-                "Esc" to { sender.tapKey(MwbProtocol.VK_ESCAPE, false) },
-                "Del" to { sender.tapKey(MwbProtocol.VK_DELETE, true) },
-                "⏎" to { sender.tapKey(MwbProtocol.VK_RETURN, false) },
-                "⌫" to { sender.tapKey(MwbProtocol.VK_BACK, false) },
-                "Home" to { sender.tapKey(MwbProtocol.VK_HOME, true) },
-                "End" to { sender.tapKey(MwbProtocol.VK_END, true) },
-                "Tab" to { sender.tapKey(MwbProtocol.VK_TAB, false) },
-                "←" to { sender.tapKey(MwbProtocol.VK_LEFT, true) },
-                "↑" to { sender.tapKey(MwbProtocol.VK_UP, true) },
-                "↓" to { sender.tapKey(MwbProtocol.VK_DOWN, true) },
-                "→" to { sender.tapKey(MwbProtocol.VK_RIGHT, true) },
-            )
-            items(keys.size) { i ->
-                val (label, action) = keys[i]
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        action()
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    Text(label, fontSize = 14.sp)
-                }
-            }
-        }
+        )
 
         // 附件传输进度/结果
         attachProgress?.let { (name, frac) ->

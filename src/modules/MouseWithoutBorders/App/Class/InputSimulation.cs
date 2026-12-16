@@ -134,6 +134,7 @@ namespace MouseWithoutBorders.Class
         internal static void SendKey(KEYBDDATA kd)
         {
             string log = string.Empty;
+            kd.dwFlags &= ~PhoneSendMode.PhoneSendKeyFlag;
             NativeMethods.KEYEVENTF dwFlags = NativeMethods.KEYEVENTF.KEYDOWN;
             uint scanCode = 0;
 

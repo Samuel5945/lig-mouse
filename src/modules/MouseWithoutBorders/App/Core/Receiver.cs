@@ -110,7 +110,20 @@ internal static class Receiver
                         return;
                     }
 
-                    InputSimulation.SendKey(package.Kd);
+                    KEYBDDATA kd = package.Kd;
+                    if ((kd.dwFlags & PhoneSendMode.PhoneSendKeyFlag) != 0)
+                    {
+                        // 手机「发送」附带的回车：关闭「等同电脑发送」时只保留文字输入，吞掉提交键。
+                        if (!PhoneSendMode.SendEqualsPc)
+                        {
+                            Logger.LogDebug("PhoneSendMode: suppressed phone send Enter");
+                            break;
+                        }
+
+                        kd.dwFlags &= ~PhoneSendMode.PhoneSendKeyFlag;
+                    }
+
+                    InputSimulation.SendKey(kd);
                 }
 
                 break;

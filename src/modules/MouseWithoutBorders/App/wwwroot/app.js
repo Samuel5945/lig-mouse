@@ -111,6 +111,8 @@ const DICT = {
   phoneDiscoveryOff: ["● 自动发现：未运行", "● Auto-discovery: not running"],
   phoneListNone: ["已连接手机：暂无", "Connected phones: none"],
   phoneList: ["已连接：", "Connected: "],
+  phoneSendEqualsPc: ["手机上发送等同电脑发送", "Phone Send acts like PC Send"],
+  phoneSendEqualsPcDesc: ["开启：手机上点发送等同在电脑按回车，直接提交；关闭：只把文字送进当前输入框，不触发发送。", "On: Send on the phone submits like pressing Enter on the PC. Off: text is only typed into the focused input box."],
   phoneHint: ["看不到本机时，请确认手机与本机连接同一 Wi-Fi，并允许防火墙访问。", "PC not listed? Connect the phone to the same Wi-Fi and allow firewall access."],
   openRecv: ["打开接收目录", "Open receive folder"],
   // 布局页
@@ -497,6 +499,22 @@ function buildConnectPage(page) {
   refs.targetFeedback = el("div", { class: "feedback" });
   card2.append(refs.targetFeedback);
   page.append(card2);
+
+  // 手机发送方式开关（放在手机连接卡之前）
+  refs.phoneSendFeedback = el("div", { class: "feedback" });
+  refs.phoneSendToggle = makeToggle(
+    DICT.phoneSendEqualsPc,
+    DICT.phoneSendEqualsPcDesc,
+    () => state.phoneSendEqualsPc,
+    async (v) => {
+      state = await bridgeCall("settings.set", { name: "phoneSendEqualsPc", value: v });
+      refs.phoneSendToggle.set(state.phoneSendEqualsPc);
+      showFeedback(refs.phoneSendFeedback, "", "");
+    },
+    true,
+    refs.phoneSendFeedback,
+  );
+  page.append(el("div", { class: "card" }, refs.phoneSendToggle.row, refs.phoneSendFeedback));
 
   // 手机连接卡
   const phoneCard = makeCard(DICT.phoneCard, DICT.phoneCardSub);
