@@ -52,8 +52,10 @@ internal static class CursorThemeStore
 
     // 资产版本：内置主题解包目录的 .version 戳。改了内嵌光标就 +1，强制重新释放。
     // v10：cat 按 alpha 生成 AND 掩码修黑底；v11：母版统一方形槽位，修 SizeNS/IBeam
-    // 等竖图合成被裁下半截；v12：cat IBeam 收窄减薄（橘节虎斑）。
-    internal const int AssetVersion = 12;
+    // 等竖图合成被裁下半截；v12：cat IBeam 收窄减薄（橘节虎斑）；
+    // v13：cat Person 首版翘尾（长尾比例不自然，已弃用）；
+    // v14：cat Person 改为左侧臀后贴地伸出的自然短尾，热点仍为尾尖。
+    internal const int AssetVersion = 14;
 
     private const string AssetFolder = "cursors";     // 内置主题解包目录
     private const string ImportRootName = "themes";   // 导入主题仓库
