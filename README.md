@@ -21,18 +21,20 @@
 - 设置界面中英双语，标题栏一键「EN / 中文」，默认跟随系统语言
 - 单文件版自带 .NET 10 运行时，目标机不用另装运行库
 - **自动检查更新**：启动器每次启动读一次官网清单（12 小时内不重复），有新版本弹窗提示，可「以后再说」或跳过某一版
-- **指针主题**：默认跟随系统，另有猫咪 / 像素 / 青蛙三套自绘，每套 17 个指针角色；尺寸 100%–300% 可调，母版 32–256 px 多档，任意 DPI 都命中精确像素
+- **指针主题**：默认跟随系统，另有猫咪 / 像素复古 / 青蛙 / 圆润 / 橘猫五套自绘，每套 17 个指针角色；尺寸 100%–300% 可调，母版 32–256 px 多档，任意 DPI 都命中精确像素；支持导入自己的主题（文件夹 / zip）、删除与恢复内置
 - **晃动放大**：屏幕上快速左右晃动鼠标，指针临时放大 2.2 倍方便找回；停晃约 1.2 秒自动还原
+- **冷启动**：设置窗口启动显示品牌加载动画，不再灰白闪一帧
 
 ## 手机端（安卓）
 
 把手机屏幕变成电脑的触控板和键盘，UI 支持中英文切换。
 
 - **触控板**：单指移动，点按=左键，双指点按=右键，三指点按=中键，双指滚动，长按拖拽；带触摸涟漪反馈
-- **键盘**：手机打字（中文 / emoji 直输）进电脑焦点窗口并自动回车；剪切 / 复制 / 粘贴 / 全选 / 方向键快捷键
+- **键盘**：手机打字（中文 / emoji 直输）进电脑焦点窗口并自动回车；剪切 / 复制 / 粘贴 / 全选 / 方向键快捷键；点「发送」默认等同电脑回车，可在电脑端关掉「手机上发送等同电脑发送」改为只输入不提交
 - **附件直传**：图片 / 视频 / 任意文件局域网传输，落盘 `下载\无界鼠标手机端\`；图片自动进电脑剪贴板并粘贴到焦点窗口
 - **多机矩阵**：手机同时连接矩阵内全部电脑，跟随 PC 屏幕边缘切换，也可点 chips 手动切换目标
 - **自动发现**：UDP 广播免手输 IP；前台服务保活，选视频 / 锁屏不断连
+- **快捷栏**：长按拖动排序、点按移除，管理面板可显隐 / 置顶 / 恢复默认
 
 | 中文界面 | English UI |
 | --- | --- |
@@ -42,11 +44,11 @@
 
 ## 下载
 
-当前版本 **0.1**，安装包在 GitHub Release 与网盘都有一份（同一套文件）：
+当前版本 **0.2**，安装包在 GitHub Release 与网盘都有一份（同一套文件）：
 
-- 下载：[GitHub Release](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.1.0)（附件直下）· [夸克网盘](https://pan.quark.cn/s/e34991addbf7)（无需提取码）· [百度网盘](https://pan.baidu.com/s/1X5WIU_VOaB0_0vDUgAraqw?pwd=x2pl)（提取码已拼在链接里）
-- `lig-mouse-standalone-0.1.exe`（约 87 MB）：双击即用，首次启动把运行文件解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，之后启动约 0.3 秒
-- `lig-mouse-android-0.1.apk`（约 9 MB）：安卓 8.0+，手机与电脑需在同一局域网
+- 下载：[GitHub Release](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.2.0)（附件直下）· [夸克网盘](https://pan.quark.cn/s/e34991addbf7)（无需提取码）· [百度网盘](https://pan.baidu.com/s/1X5WIU_VOaB0_0vDUgAraqw?pwd=x2pl)（提取码已拼在链接里）
+- `lig-mouse-standalone-0.2.exe`（约 90 MB）：双击即用，首次启动把运行文件解压到 `%LOCALAPPDATA%\Programs\MouseWithoutBorders\app`，之后启动约 0.3 秒
+- `lig-mouse-android-0.2.apk`（约 9 MB）：安卓 8.0+，手机与电脑需在同一局域网
 
 ### 自动检查更新
 
@@ -88,7 +90,7 @@ BUILD.md                                 编译说明
 | `App/Class/PhoneDiscoveryServer.cs` | 新增。UDP 广播应答，手机端免手输 IP |
 | `App/Class/PhoneFileServer.cs` | 新增。接收手机附件，落盘并支持图片入剪贴板 + 自动粘贴 |
 | `App/Class/InputSimulation.cs` | 新增 Unicode 文本注入分支，手机端才能直输中文与 emoji |
-| `App/Class/PointerFx.cs`、`CursorSynth.cs` | 指针主题（默认 / 猫咪 / 像素 / 青蛙）与多档尺寸合成 |
+| `App/Class/PointerFx.cs`、`CursorSynth.cs`、`CursorThemeStore.cs` | 指针主题（默认 / 猫咪 / 像素复古 / 青蛙 / 圆润 / 橘猫）与多档尺寸合成；主题导入 / 删除 / 恢复内置 |
 | `src/settings-ui/.../MouseWithoutBordersProperties.cs` | 构造函数里 `ShowOriginalUI = true`，让独立版使用自带托盘和设置窗口 |
 
 ## 编译
