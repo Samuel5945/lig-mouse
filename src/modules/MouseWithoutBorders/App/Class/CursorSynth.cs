@@ -439,11 +439,13 @@ internal static class CursorSynth
 
                 double alpha = sa / sw;
                 int o = ((y * size) + x) * 4;
-                if (alpha > 1e-4)
+                // sr/sg/sb 是「已乘 alpha 的面积加权和」，sa 是同权重的 alpha 和；
+                // 还原直通色要除以 sa（再除 sw 会把亮度放大 k=src.W/size 倍 -> 过曝）
+                if (sa > 1e-4)
                 {
-                    dst.Bgra[o] = (byte)Math.Round(Math.Min(255, sb / alpha));
-                    dst.Bgra[o + 1] = (byte)Math.Round(Math.Min(255, sg / alpha));
-                    dst.Bgra[o + 2] = (byte)Math.Round(Math.Min(255, sr / alpha));
+                    dst.Bgra[o] = (byte)Math.Round(Math.Min(255, sb / sa));
+                    dst.Bgra[o + 1] = (byte)Math.Round(Math.Min(255, sg / sa));
+                    dst.Bgra[o + 2] = (byte)Math.Round(Math.Min(255, sr / sa));
                 }
 
                 dst.Bgra[o + 3] = (byte)Math.Round(Math.Min(255, alpha * 255));
