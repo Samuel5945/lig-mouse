@@ -75,7 +75,7 @@ csc /target:winexe /platform:x64 /optimize+ ^
   launcher\Launcher.cs launcher\UpdateCheck.cs launcher\UpdateForm.cs
 ```
 
-对外的版本号写在 `Launcher.AppVersion`（当前 `0.1`），更新检查拿它跟官网清单比；安装判定仍然只看 `payload.zip` 的哈希。
+对外的版本号写在 `Launcher.AppVersion`（当前 `0.2`），更新检查拿它跟官网清单比；安装判定仍然只看 `payload.zip` 的哈希。
 
 ### 更新检查自检
 

@@ -12,8 +12,8 @@ android {
         applicationId = "com.samuel5945.mwbmobile"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
         // 清单地址默认走官网；出包自检时可用 -PupdateUrl=... 临时顶掉
         val updateUrl = (project.findProperty("updateUrl") as String?) ?: "https://ligdesign.win/mouse-update.json"
         buildConfigField("String", "UPDATE_URL", "\"" + updateUrl + "\"")
