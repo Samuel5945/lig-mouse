@@ -55,7 +55,9 @@ internal static class CursorThemeStore
     // 等竖图合成被裁下半截；v12：cat IBeam 收窄减薄（橘节虎斑）；
     // v13：cat Person 首版翘尾（长尾比例不自然，已弃用）；
     // v14：cat Person 改为左侧臀后贴地伸出的自然短尾，热点仍为尾尖。
-    internal const int AssetVersion = 14;
+    // v15：修正内置主题热点（cat Pin/Hand/Person/No、frog Arrow/Help/AppStarting/NWPen/
+    // UpArrow/Hand/Pin/Person、chibi UpArrow/Pin/Person、pixel Wait），确保热点落在视觉尖端上。
+    internal const int AssetVersion = 15;
 
     private const string AssetFolder = "cursors";     // 内置主题解包目录
     private const string ImportRootName = "themes";   // 导入主题仓库

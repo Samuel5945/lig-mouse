@@ -70,10 +70,10 @@ internal static class CursorSynth
                     }
 
                     Image img = DecodeDib(pick.Dib);
-                    Image scaled = Resample(img, size, hardEdge);
+                    TargetSize(img, size, hardEdge, out int dstW, out int dstH);
+                    Image scaled = Resample(img, dstW, dstH, hardEdge);
                     int hx = ScaleHot(pick.Hx, img.W, scaled.W);
                     int hy = ScaleHot(pick.Hy, img.H, scaled.H);
-                    SnapHotspot(scaled, ref hx, ref hy, Ink(img, pick.Hx, pick.Hy));
                     frames.Add((scaled, hx, hy));
                 }
 
@@ -89,10 +89,10 @@ internal static class CursorSynth
                 }
 
                 Image img = DecodeDib(pick.Dib);
-                Image scaled = Resample(img, size, hardEdge);
+                TargetSize(img, size, hardEdge, out int dstW, out int dstH);
+                Image scaled = Resample(img, dstW, dstH, hardEdge);
                 int hx = ScaleHot(pick.Hx, img.W, scaled.W);
                 int hy = ScaleHot(pick.Hy, img.H, scaled.H);
-                SnapHotspot(scaled, ref hx, ref hy, Ink(img, pick.Hx, pick.Hy));
                 File.WriteAllBytes(outPath, BuildCur(scaled, hx, hy));
             }
 
@@ -105,44 +105,25 @@ internal static class CursorSynth
         }
     }
 
-    private static int ScaleHot(int value, int from, int to) =>
-        from <= 0 ? value : (int)Math.Round(value * (double)to / from, MidpointRounding.AwayFromZero);
-
-    private static bool Ink(Image img, int x, int y) =>
-        x >= 0 && y >= 0 && x < img.W && y < img.H && img.Bgra[((y * img.W) + x) * 4 + 3] > 0;
-
-    // 母版热点原本就落在指针上时，缩放后的热点不允许掉到指针外（否则点击点会偏移）。
-    // 母版热点本来就在空白处（如等待环的圆心）则保持原样。
-    private static void SnapHotspot(Image img, ref int hx, ref int hy, bool masterInsideInk)
+    // 热点随图像严格等比缩放，并夹在目标画布合法像素范围内（0..W-1 / 0..H-1），
+    // 不再向附近不透明像素吸附——细尾尖/笔尖的尖端附近常是透明像素，吸附会把热点拽离尖端。
+    private static int ScaleHot(int value, int from, int to)
     {
-        if (!masterInsideInk || Ink(img, hx, hy))
+        int scaled = from <= 0 ? value : (int)Math.Round(value * (double)to / from, MidpointRounding.AwayFromZero);
+        return Math.Max(0, Math.Min(Math.Max(0, to - 1), scaled));
+    }
+
+    // 非正方形母版保持原始宽高比缩放，最长边取目标尺寸，避免拉伸变形或纵向只采上半截
+    private static void TargetSize(Image src, int size, bool hardEdge, out int dstW, out int dstH)
+    {
+        double scale = (double)size / Math.Max(src.W, src.H);
+        if (!hardEdge && scale > 1.0)
         {
-            return;
+            scale = 1.0; // 抗锯齿主题不放大：超过母版就钳到母版尺寸
         }
 
-        int best = int.MaxValue, bx = hx, by = hy;
-        int radius = Math.Max(4, img.W / 8);
-        for (int y = Math.Max(0, hy - radius); y <= Math.Min(img.H - 1, hy + radius); y++)
-        {
-            for (int x = Math.Max(0, hx - radius); x <= Math.Min(img.W - 1, hx + radius); x++)
-            {
-                if (!Ink(img, x, y))
-                {
-                    continue;
-                }
-
-                int d = ((x - hx) * (x - hx)) + ((y - hy) * (y - hy));
-                if (d < best)
-                {
-                    best = d;
-                    bx = x;
-                    by = y;
-                }
-            }
-        }
-
-        hx = bx;
-        hy = by;
+        dstW = Math.Max(1, Math.Min(MaxCursorSize, (int)Math.Round(src.W * scale, MidpointRounding.AwayFromZero)));
+        dstH = Math.Max(1, Math.Min(MaxCursorSize, (int)Math.Round(src.H * scale, MidpointRounding.AwayFromZero)));
     }
 
     private static bool IsAni(byte[] b) =>
@@ -338,32 +319,27 @@ internal static class CursorSynth
         return img;
     }
 
-    private static Image Resample(Image src, int size, bool hardEdge)
+    private static Image Resample(Image src, int dstW, int dstH, bool hardEdge)
     {
-        // 抗锯齿主题不放大：超过母版就钳到母版尺寸，保证边缘仍然干净
-        if (!hardEdge && size > src.W)
-        {
-            size = src.W;
-        }
-
-        if (size == src.W && size == src.H)
+        if (dstW == src.W && dstH == src.H)
         {
             return src;
         }
 
-        var dst = new Image { W = size, H = size, Bgra = new byte[size * size * 4] };
-        double k = (double)src.W / size;
+        var dst = new Image { W = dstW, H = dstH, Bgra = new byte[dstW * dstH * 4] };
+        double kx = (double)src.W / dstW;
+        double ky = (double)src.H / dstH;
 
         if (hardEdge)
         {
-            for (int y = 0; y < size; y++)
+            for (int y = 0; y < dstH; y++)
             {
-                int sy = Math.Min(src.H - 1, (int)((y + 0.5) * k));
-                for (int x = 0; x < size; x++)
+                int sy = Math.Min(src.H - 1, (int)((y + 0.5) * ky));
+                for (int x = 0; x < dstW; x++)
                 {
-                    int sx = Math.Min(src.W - 1, (int)((x + 0.5) * k));
+                    int sx = Math.Min(src.W - 1, (int)((x + 0.5) * kx));
                     int p = ((sy * src.W) + sx) * 4;
-                    int o = ((y * size) + x) * 4;
+                    int o = ((y * dstW) + x) * 4;
                     dst.Bgra[o] = src.Bgra[p];
                     dst.Bgra[o + 1] = src.Bgra[p + 1];
                     dst.Bgra[o + 2] = src.Bgra[p + 2];
@@ -375,17 +351,17 @@ internal static class CursorSynth
         }
 
         // 预乘面积平均：先横后纵，权重按重叠面积
-        var tmp = new float[src.H * size * 4];
+        var tmp = new float[src.H * dstW * 4];
         for (int y = 0; y < src.H; y++)
         {
-            for (int x = 0; x < size; x++)
+            for (int x = 0; x < dstW; x++)
             {
-                double a0 = x * k, a1 = (x + 1) * k;
+                double a0 = x * kx, a1 = (x + 1) * kx;
                 double sr = 0, sg = 0, sb = 0, sa = 0, sw = 0;
                 for (int i = (int)Math.Floor(a0); i < (int)Math.Ceiling(a1); i++)
                 {
                     double ov = Math.Min(a1, i + 1) - Math.Max(a0, i);
-                    if (ov <= 0 || i >= src.W)
+                    if (ov <= 0 || i < 0 || i >= src.W)
                     {
                         continue;
                     }
@@ -399,7 +375,7 @@ internal static class CursorSynth
                     sw += ov;
                 }
 
-                int o = ((y * size) + x) * 4;
+                int o = ((y * dstW) + x) * 4;
                 if (sw > 0)
                 {
                     tmp[o] = (float)(sr / sw);
@@ -410,21 +386,21 @@ internal static class CursorSynth
             }
         }
 
-        for (int y = 0; y < size; y++)
+        for (int y = 0; y < dstH; y++)
         {
-            double a0 = y * k, a1 = (y + 1) * k;
-            for (int x = 0; x < size; x++)
+            double a0 = y * ky, a1 = (y + 1) * ky;
+            for (int x = 0; x < dstW; x++)
             {
                 double sr = 0, sg = 0, sb = 0, sa = 0, sw = 0;
                 for (int i = (int)Math.Floor(a0); i < (int)Math.Ceiling(a1); i++)
                 {
                     double ov = Math.Min(a1, i + 1) - Math.Max(a0, i);
-                    if (ov <= 0 || i >= src.H)
+                    if (ov <= 0 || i < 0 || i >= src.H)
                     {
                         continue;
                     }
 
-                    int p = ((i * size) + x) * 4;
+                    int p = ((i * dstW) + x) * 4;
                     sr += tmp[p] * ov;
                     sg += tmp[p + 1] * ov;
                     sb += tmp[p + 2] * ov;
@@ -438,7 +414,7 @@ internal static class CursorSynth
                 }
 
                 double alpha = sa / sw;
-                int o = ((y * size) + x) * 4;
+                int o = ((y * dstW) + x) * 4;
                 // sr/sg/sb 是「已乘 alpha 的面积加权和」，sa 是同权重的 alpha 和；
                 // 还原直通色要除以 sa（再除 sw 会把亮度放大 k=src.W/size 倍 -> 过曝）
                 if (sa > 1e-4)
@@ -457,17 +433,20 @@ internal static class CursorSynth
 
     private static byte[] BuildCur(Image img, int hx, int hy)
     {
-        int s = img.W;
-        int rowBytes = s * 4;
-        int andRow = ((s + 31) / 32) * 4;
-        int dibSize = 40 + (rowBytes * s) + (andRow * s);
+        int w = img.W;
+        int h = img.H;
+        hx = Math.Max(0, Math.Min(w - 1, hx));
+        hy = Math.Max(0, Math.Min(h - 1, hy));
+        int rowBytes = w * 4;
+        int andRow = ((w + 31) / 32) * 4;
+        int dibSize = 40 + (rowBytes * h) + (andRow * h);
         var buf = new byte[6 + 16 + dibSize];
 
         buf[2] = 2;      // type = cursor
         buf[4] = 1;      // 1 个尺寸档
         int o = 6;
-        buf[o] = (byte)(s == 256 ? 0 : s);
-        buf[o + 1] = (byte)(s == 256 ? 0 : s);
+        buf[o] = (byte)(w == 256 ? 0 : w);
+        buf[o + 1] = (byte)(h == 256 ? 0 : h);
         BitConverter.GetBytes((ushort)hx).CopyTo(buf, o + 4);
         BitConverter.GetBytes((ushort)hy).CopyTo(buf, o + 6);
         BitConverter.GetBytes((uint)dibSize).CopyTo(buf, o + 8);
@@ -475,23 +454,23 @@ internal static class CursorSynth
 
         int d = 6 + 16;
         BitConverter.GetBytes(40).CopyTo(buf, d);
-        BitConverter.GetBytes(s).CopyTo(buf, d + 4);
-        BitConverter.GetBytes(s * 2).CopyTo(buf, d + 8);
+        BitConverter.GetBytes(w).CopyTo(buf, d + 4);
+        BitConverter.GetBytes(h * 2).CopyTo(buf, d + 8);
         BitConverter.GetBytes((ushort)1).CopyTo(buf, d + 12);
         BitConverter.GetBytes((ushort)32).CopyTo(buf, d + 14);
         BitConverter.GetBytes(0).CopyTo(buf, d + 16);
-        BitConverter.GetBytes(rowBytes * s + (andRow * s)).CopyTo(buf, d + 20);
+        BitConverter.GetBytes((rowBytes * h) + (andRow * h)).CopyTo(buf, d + 20);
         BitConverter.GetBytes(2835).CopyTo(buf, d + 24);
         BitConverter.GetBytes(2835).CopyTo(buf, d + 28);
 
         int xorOff = d + 40;
-        int andOff = xorOff + (rowBytes * s);
-        for (int y = 0; y < s; y++)
+        int andOff = xorOff + (rowBytes * h);
+        for (int y = 0; y < h; y++)
         {
-            int srcRow = s - 1 - y;
-            for (int x = 0; x < s; x++)
+            int srcRow = h - 1 - y;
+            for (int x = 0; x < w; x++)
             {
-                int p = ((srcRow * s) + x) * 4;
+                int p = ((srcRow * w) + x) * 4;
                 int q = xorOff + (y * rowBytes) + (x * 4);
                 buf[q] = img.Bgra[p];
                 buf[q + 1] = img.Bgra[p + 1];
@@ -529,11 +508,18 @@ internal static class CursorSynth
         }
 
         var anih = new byte[36];
+        int aniW = 0, aniH = 0;
+        foreach ((Image img, int hx, int hy) in frames)
+        {
+            if (img.W > aniW) { aniW = img.W; }
+            if (img.H > aniH) { aniH = img.H; }
+        }
+
         BitConverter.GetBytes(36).CopyTo(anih, 0);
         BitConverter.GetBytes(frames.Count).CopyTo(anih, 4);
         BitConverter.GetBytes(frames.Count).CopyTo(anih, 8);
-        BitConverter.GetBytes(32).CopyTo(anih, 12);
-        BitConverter.GetBytes(32).CopyTo(anih, 16);
+        BitConverter.GetBytes(aniW).CopyTo(anih, 12);
+        BitConverter.GetBytes(aniH).CopyTo(anih, 16);
         BitConverter.GetBytes(32).CopyTo(anih, 20);
         BitConverter.GetBytes(1).CopyTo(anih, 24);
         BitConverter.GetBytes(rate).CopyTo(anih, 28);
