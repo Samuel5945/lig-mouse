@@ -156,9 +156,29 @@ internal static class PhoneFileServer
             _ = Directory.CreateDirectory(dir);
             string path = UniquePath(Path.Combine(dir, fileName));
 
-            using (FileStream fs = File.Create(path))
+            // 先写入临时文件，收满 size 字节后再改成正式文件名。
+            // 传输中断（手机断网、连接被掐）时，把半截临时文件删掉，不在接收目录留下残缺文件。
+            string partPath = path + "." + Guid.NewGuid().ToString("N") + ".part";
+            try
             {
-                CopyExactly(stream, fs, size);
+                using (FileStream fs = File.Create(partPath))
+                {
+                    CopyExactly(stream, fs, size);
+                }
+
+                File.Move(partPath, path);
+            }
+            catch
+            {
+                try
+                {
+                    File.Delete(partPath);
+                }
+                catch
+                {
+                }
+
+                throw;
             }
 
             Logger.Log($"Phone file received: {path} ({size} bytes).");
