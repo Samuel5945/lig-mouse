@@ -110,9 +110,11 @@ $payload = Join-Path $repo 'dist\payload.zip'
 if (Test-Path $payload) { Remove-Item $payload -Force }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $payload -Force
 
-# 6. single-file launcher (reuse the existing exe name so shortcuts stay valid)
-$existing = Get-ChildItem (Join-Path $repo 'dist') -Filter '*.exe' -File | Select-Object -First 1
-$exePath = if ($existing) { $existing.FullName } else { Join-Path $repo 'dist\BoundlessMouse.exe' }
+# 6. single-file launcher (按 Launcher.AppVersion 输出 lig-mouse-standalone-X.Y.exe)
+$launcherSrc = Get-Content (Join-Path $repo 'launcher\Launcher.cs') -Raw
+$verMatch = [regex]::Match($launcherSrc, 'AppVersion\s*=\s*"([^"]+)"')
+$verLabel = if ($verMatch.Success) { $verMatch.Groups[1].Value } else { '0.3' }
+$exePath = Join-Path $repo ("dist\lig-mouse-standalone-{0}.exe" -f $verLabel)
 & $fw '-nologo' '-target:winexe' '-platform:x64' '-optimize+' "-out:$exePath" `
     "-win32icon:$(Join-Path $repo 'dist\Logo.ico')" "-resource:$payload,payload.zip" `
     '-r:System.Windows.Forms.dll' '-r:System.Drawing.dll' `

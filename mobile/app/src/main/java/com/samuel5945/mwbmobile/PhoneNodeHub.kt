@@ -72,6 +72,7 @@ object PhoneNodeHub {
         PhoneNodeController.init(app)
         if (initialized) {
             refreshPermissions()
+            if (rawEnabled) PhoneNodeDiscoveryServer.start(app)
             return
         }
         initialized = true
@@ -81,6 +82,7 @@ object PhoneNodeHub {
         enabled = rawEnabled
         sensitivity = rawSensitivity
         refreshPermissions()
+        if (rawEnabled) PhoneNodeDiscoveryServer.start(app)
     }
 
     private var lastAutoConnectAt = 0L
@@ -93,6 +95,9 @@ object PhoneNodeHub {
         mainHandler.post { enabled = value }
         if (!value) {
             PhoneNodeController.deactivate()
+            PhoneNodeDiscoveryServer.stop()
+        } else {
+            PhoneNodeDiscoveryServer.start(app)
         }
         MwbMatrixHub.setNodeMode(value)
         refreshPermissions()
@@ -192,6 +197,17 @@ object PhoneNodeHub {
         nameToId.clear()
         updateMatrixText()
         return rawEnabled
+    }
+
+    fun rememberPeerId(name: String, machineId: Int) {
+        if (name.isNotBlank() && machineId != 0) {
+            nameToId[name.trim().lowercase()] = machineId
+        }
+    }
+
+    fun machineIdForName(name: String): Int {
+        if (name.isBlank()) return 0
+        return nameToId[name.trim().lowercase()] ?: 0
     }
 
     fun onDisconnect() {

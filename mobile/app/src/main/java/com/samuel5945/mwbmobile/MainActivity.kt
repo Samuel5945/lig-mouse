@@ -227,8 +227,48 @@ fun AppRoot() {
         )
     }
 
+    fun startRemoteSession(nodeTarget: MwbDiscovery.NodeInfo? = null) {
+        remoteSessionActive = true
+        prefs.edit().putBoolean("remoteUiActive", true).apply()
+        ensureNotifPermission()
+        MwbService.start(context)
+        val machineId = prefs.getInt("machineId", 0).let {
+            if (it == 0) {
+                (1..Int.MAX_VALUE).random().also { id -> prefs.edit().putInt("machineId", id).apply() }
+            } else {
+                it
+            }
+        }
+        if (nodeTarget != null) {
+            PhoneNodeHub.rememberPeerId(nodeTarget.name, nodeTarget.machineId)
+        }
+        hub.connectAll(
+            loadPcs(prefs),
+            prefs.getString("key", "") ?: "",
+            prefs.getString("name", "") ?: "Android",
+            machineId,
+        )
+        if (nodeTarget != null) {
+            hub.matrix?.let { mat ->
+                mat.registerNodeTargets(listOf(MwbMatrix.NodeTarget(nodeTarget.name, nodeTarget.machineId)))
+                mat.switchTo(nodeTarget.machineId)
+            }
+        }
+    }
+
     val m = hub.matrix
     if (remoteSessionActive && m != null && hub.anyWorking && sender != null) {
+        LaunchedEffect(m) {
+            while (true) {
+                val selfId = prefs.getInt("machineId", 0)
+                MwbDiscovery.discoverNodes(1000) { nodes ->
+                    val valid = nodes.filter { it.machineId != selfId }
+                    valid.forEach { PhoneNodeHub.rememberPeerId(it.name, it.machineId) }
+                    m.registerNodeTargets(valid.map { MwbMatrix.NodeTarget(it.name, it.machineId) })
+                }
+                kotlinx.coroutines.delay(8000)
+            }
+        }
         TouchpadScreen(
             currentTarget = hub.uiCurrentTargetLabel,
             connectedCount = hub.connectedCount,
@@ -255,25 +295,8 @@ fun AppRoot() {
         StagedConnectScreen(
             prefs = prefs,
             states = hub.uiStates,
-            onConnect = {
-                remoteSessionActive = true
-                prefs.edit().putBoolean("remoteUiActive", true).apply()
-                ensureNotifPermission()
-                MwbService.start(context)
-                val machineId = prefs.getInt("machineId", 0).let {
-                    if (it == 0) {
-                        (1..Int.MAX_VALUE).random().also { id -> prefs.edit().putInt("machineId", id).apply() }
-                    } else {
-                        it
-                    }
-                }
-                hub.connectAll(
-                    loadPcs(prefs),
-                    prefs.getString("key", "") ?: "",
-                    prefs.getString("name", "") ?: "Android",
-                    machineId,
-                )
-            },
+            onConnect = { startRemoteSession(null) },
+            onConnectNode = { node -> startRemoteSession(node) },
         )
     }
 }
@@ -303,6 +326,7 @@ fun StagedConnectScreen(
     prefs: android.content.SharedPreferences,
     states: Map<String, Triple<String, MwbConnection.State, String?>>,
     onConnect: () -> Unit,
+    onConnectNode: (MwbDiscovery.NodeInfo) -> Unit,
 ) {
     var key by remember { mutableStateOf(prefs.getString("key", "") ?: "") }
     var name by remember {
@@ -321,6 +345,7 @@ fun StagedConnectScreen(
     val context = LocalContext.current
     var discovering by remember { mutableStateOf(false) }
     var discovered by remember { mutableStateOf<List<MwbDiscovery.PcInfo>>(emptyList()) }
+    var discoveredNodes by remember { mutableStateOf<List<MwbDiscovery.NodeInfo>>(emptyList()) }
     var searchDone by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val isrc = remember { MutableInteractionSource() }
@@ -329,10 +354,20 @@ fun StagedConnectScreen(
         discovering = true
         searchDone = false
         discovered = emptyList()
+        discoveredNodes = emptyList()
         MwbDiscovery.discover(1500) { list ->
             discovered = list
             searchDone = true
             discovering = false
+        }
+        val selfId = prefs.getInt("machineId", 0)
+        val selfName = name.trim()
+        MwbDiscovery.discoverNodes(1300) { nodes ->
+            val filtered = nodes.filter {
+                it.machineId != selfId && !(selfName.isNotBlank() && it.name.equals(selfName, ignoreCase = true))
+            }
+            filtered.forEach { PhoneNodeHub.rememberPeerId(it.name, it.machineId) }
+            discoveredNodes = filtered
         }
     }
 
@@ -357,7 +392,7 @@ fun StagedConnectScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (pcs.isEmpty()) startDiscovery()
+        startDiscovery()
     }
 
     val connecting = states.any {
@@ -541,7 +576,7 @@ fun StagedConnectScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = MwbColors.SurfaceVariant, contentColor = MwbColors.AccentSoft),
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
-                        Text(if (discovering) t("正在搜索电脑…", "Searching for PCs…") else t("搜索同一 Wi-Fi 下的电脑", "Find PCs on this Wi-Fi"), fontSize = 14.sp)
+                        Text(if (discovering) t("正在搜索…", "Searching…") else if (nodeSetup) t("搜索同一 Wi-Fi 下的电脑", "Find PCs on this Wi-Fi") else t("搜索同一 Wi-Fi 下的电脑与设备", "Find PCs & devices on this Wi-Fi"), fontSize = 14.sp)
                     }
                 } else {
                     OutlinedButton(
@@ -552,7 +587,7 @@ fun StagedConnectScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MwbColors.AccentSoft),
                         modifier = Modifier.fillMaxWidth().height(44.dp),
                     ) {
-                        Text(if (discovering) t("搜索中…", "Searching…") else t("重新搜索电脑", "Find more PCs"), fontSize = 13.sp)
+                        Text(if (discovering) t("搜索中…", "Searching…") else t("重新搜索", "Search again"), fontSize = 13.sp)
                     }
                 }
 
@@ -577,7 +612,7 @@ fun StagedConnectScreen(
                             }
                         }
                     }
-                } else if (searchDone && !discovering) {
+                } else if (searchDone && !discovering && discoveredNodes.isEmpty()) {
                     Text(
                         if (discovered.isEmpty()) t("未发现新电脑，可在下方手动添加", "No new PC found. Add one manually below.")
                         else t("发现的电脑均已添加", "All discovered PCs have been added"),
@@ -585,6 +620,51 @@ fun StagedConnectScreen(
                         lineHeight = 16.sp,
                         color = MwbColors.TextSecondary,
                     )
+                }
+
+                if (!nodeSetup && discoveredNodes.isNotEmpty()) {
+                    Text(
+                        t("可操控的安卓设备 · 点击直接控制", "Android nodes · tap to control"),
+                        fontSize = 11.sp,
+                        color = MwbColors.SuccessSoft,
+                    )
+                    discoveredNodes.forEach { node ->
+                        val canControl = pcs.isNotEmpty() && key.isNotBlank()
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MwbColors.Success.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, MwbColors.Success.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = canControl) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                prefs.edit()
+                                    .putString("key", key.trim())
+                                    .putString("name", name.trim().ifEmpty { "Android" })
+                                    .apply()
+                                onConnectNode(node)
+                            },
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(node.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MwbColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        if (canControl) t("安卓被控节点 · 经矩阵中继操控", "Android node · controlled via matrix")
+                                        else t("安卓被控节点 · 需先添加电脑并填安全码作中继", "Android node · add a PC + key first to relay"),
+                                        fontSize = 11.sp,
+                                        color = MwbColors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (canControl) t("控制", "Control") else t("需中继", "Relay needed"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (canControl) MwbColors.SuccessSoft else MwbColors.TextMuted,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -999,6 +1079,7 @@ fun TouchpadScreen(
                 Text(
                     when {
                         nodeHub.isActive -> t("电脑光标正在操作本机", "PC cursor is controlling this device")
+                        matrix?.currentNodeTarget != null && connectedCount > 0 -> t("正在操控安卓节点 · 经电脑中继", "Controlling Android node · relayed")
                         connectedCount > 0 -> t("已连接 · $connectedCount 台电脑在线", "Connected · $connectedCount online")
                         else -> t("正在恢复连接…", "Reconnecting…")
                     },
@@ -1241,7 +1322,7 @@ fun TouchpadScreen(
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (inputValue.text.isEmpty()) {
                                     Text(
-                                        t("输入文字，回车发到电脑…", "Type for PC…"),
+                                        t("输入文字，回车发送…", "Type text, Enter to send…"),
                                         color = MwbColors.TextMuted,
                                         fontSize = 14.sp,
                                         maxLines = 1,
@@ -1289,8 +1370,8 @@ fun TouchpadScreen(
     if (showDisconnectConfirm) {
         AlertDialog(
             onDismissRequest = { showDisconnectConfirm = false },
-            title = { Text(t("断开所有电脑？", "Disconnect all PCs?"), color = MwbColors.TextPrimary) },
-            text = { Text(t("触控与文字发送会停止，已保存的电脑和安全码不会删除。", "Touch and text input will stop. Saved PCs and your key will remain."), color = MwbColors.TextSecondary) },
+            title = { Text(if (matrix?.currentNodeTarget != null) t("停止操控并断开连接？", "Stop control and disconnect?") else t("断开所有电脑？", "Disconnect all PCs?"), color = MwbColors.TextPrimary) },
+            text = { Text(if (matrix?.currentNodeTarget != null) t("将停止控制该安卓设备并断开电脑中继；已保存的电脑和安全码不会删除。", "Stops controlling this Android device and disconnects the PC relay. Saved PCs and key remain.") else t("触控与文字发送会停止，已保存的电脑和安全码不会删除。", "Touch and text input will stop. Saved PCs and your key will remain."), color = MwbColors.TextSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     showDisconnectConfirm = false
@@ -1784,3 +1865,5 @@ fun TouchpadSurface(
         }
     }
 }
+
+

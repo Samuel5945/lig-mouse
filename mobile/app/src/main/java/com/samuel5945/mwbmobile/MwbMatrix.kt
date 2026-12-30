@@ -33,6 +33,8 @@ class MwbMatrix(
 
     data class MachineChip(val label: String, val machineId: Int, val isCurrent: Boolean)
 
+    data class NodeTarget(val label: String, val machineId: Int)
+
     private val myMachineId = machineId
     private val connectionsLock = Any()
     private val connections = mutableListOf<MwbConnection>()
@@ -58,6 +60,13 @@ class MwbMatrix(
     @Volatile
     private var currentTargetConn: MwbConnection? = null
 
+    private val nodeTargetsLock = Any()
+    private val nodeTargets = LinkedHashMap<Int, NodeTarget>()
+
+    @Volatile
+    var currentNodeTarget: NodeTarget? = null
+        private set
+
     fun connectAll() {
         synchronized(connectionsLock) {
             pcs.forEach { pc ->
@@ -70,7 +79,7 @@ class MwbMatrix(
                 conn.label = pc.label
                 conn.broadcastNodeMode = nodeMode
                 conn.nodeListener = PhoneNodeHub.packetListener
-                conn.onNextMachine = { id -> setCurrent(id) }
+                conn.onNextMachine = { id -> switchTo(id) }
                 connections.add(conn)
                 Log.i(TAG, "matrix connect: ${pc.label} ${pc.ip}:${pc.port}")
                 conn.start()
@@ -85,10 +94,17 @@ class MwbMatrix(
             c
         }
         synchronized(labelById) { labelById.clear() }
-        conns.forEach {
-            it.nodeListener = null
-            it.close()
+        currentNodeTarget?.let { nt ->
+            conns.firstOrNull { it.state == MwbConnection.State.CONNECTED }?.sendHideMouse(nt.machineId)
         }
+        currentNodeTarget = null
+        synchronized(nodeTargetsLock) { nodeTargets.clear() }
+        // 给发送线程留出把 HideMouse 写入 TCP 的时间，再关闭中继连接，避免 B 端残留死光标。
+        conns.forEach { it.nodeListener = null }
+        Thread {
+            try { Thread.sleep(150) } catch (_: Exception) {}
+            conns.forEach { it.close() }
+        }.start()
         chips = emptyList()
         connectedCount = 0
         currentTargetId = 0
@@ -136,18 +152,79 @@ class MwbMatrix(
         val conns = synchronized(connectionsLock) { connections.toList() }
         chips = conns
             .filter { it.state == MwbConnection.State.CONNECTED && it.pcMachineId != 0 }
-            .map { MachineChip(it.label, it.pcMachineId, it.pcMachineId == currentTargetId) }
+            .map { MachineChip(it.label, it.pcMachineId, it.pcMachineId == currentTargetId && currentNodeTarget == null) }
         connectedCount = chips.size
-        currentTargetConn = conns.firstOrNull {
-            it.pcMachineId == currentTargetId && it.state == MwbConnection.State.CONNECTED
+        val nt = currentNodeTarget
+        if (nt != null) {
+            currentTargetId = nt.machineId
+            currentTargetLabel = nt.label
+            currentTargetConn = conns.firstOrNull { it.state == MwbConnection.State.CONNECTED }
+        } else {
+            currentTargetConn = conns.firstOrNull {
+                it.pcMachineId == currentTargetId && it.state == MwbConnection.State.CONNECTED
+            }
         }
     }
 
     private fun target(): MwbConnection? = currentTargetConn
 
-    fun switchTo(machineId: Int) = setCurrent(machineId)
+    private fun relayConnection(): MwbConnection? {
+        val conns = synchronized(connectionsLock) { connections.toList() }
+        return conns.firstOrNull { it.state == MwbConnection.State.CONNECTED }
+    }
 
-    /** 按矩阵槽位名（电脑真实机器名或配置 label）解析在线电脑 machineId，找不到返回 0。 */
+    private fun nodeTargetById(id: Int): NodeTarget? = synchronized(nodeTargetsLock) { nodeTargets[id] }
+
+    /** 登记已检索到/已知的被控安卓节点（按 machineId 合并），供矩阵槽位解析与切换选择。 */
+    fun registerNodeTargets(targets: List<NodeTarget>) {
+        if (targets.isEmpty()) return
+        var changed = false
+        synchronized(nodeTargetsLock) {
+            for (t in targets) {
+                if (t.machineId == 0 || t.label.isBlank()) continue
+                if (nodeTargets[t.machineId] != t) {
+                    nodeTargets[t.machineId] = t
+                    changed = true
+                }
+            }
+        }
+        if (changed) refreshSnapshot()
+    }
+
+    /** 切换控制目标：支持矩阵内电脑或另一台被控安卓（经电脑中继）。 */
+    fun switchTo(machineId: Int) {
+        val nt = nodeTargetById(machineId)
+        if (nt != null) {
+            selectNodeTarget(nt)
+        } else {
+            selectPcTarget(machineId)
+        }
+    }
+
+    private fun selectNodeTarget(nt: NodeTarget) {
+        val prev = currentNodeTarget
+        if (prev != null && prev.machineId != nt.machineId) {
+            relayConnection()?.sendHideMouse(prev.machineId)
+        }
+        currentNodeTarget = nt
+        currentTargetId = nt.machineId
+        currentTargetLabel = nt.label
+        refreshSnapshot()
+        Log.i(TAG, "node target selected -> ${nt.label} (${nt.machineId})")
+        listener.onTargetSwitched(nt.label)
+    }
+
+    private fun selectPcTarget(machineId: Int) {
+        if (currentNodeTarget != null) {
+            currentNodeTarget?.let { nt -> relayConnection()?.sendHideMouse(nt.machineId) }
+            currentNodeTarget = null
+            currentTargetId = 0
+        }
+        setCurrent(machineId)
+        refreshSnapshot()
+    }
+
+    /** 按矩阵槽位名（电脑真实机器名、配置 label 或已发现的安卓节点名）解析在线 machineId，找不到返回 0。 */
     fun machineIdForPeerName(name: String): Int {
         if (name.isBlank()) return 0
         val conns = synchronized(connectionsLock) { connections.toList() }
@@ -155,7 +232,14 @@ class MwbMatrix(
             it.state == MwbConnection.State.CONNECTED &&
                 (it.peerMachineName.equals(name, ignoreCase = true) || it.label.equals(name, ignoreCase = true))
         }
-        return match?.pcMachineId ?: 0
+        if (match != null) return match.pcMachineId
+
+        val nodeMatch = synchronized(nodeTargetsLock) {
+            nodeTargets.values.firstOrNull { it.label.equals(name, ignoreCase = true) }?.machineId
+        }
+        if (nodeMatch != null && nodeMatch != 0) return nodeMatch
+
+        return PhoneNodeHub.machineIdForName(name)
     }
 
     /** 当前控制目标的可达地址（附件直传用），null = 无连接。 */
@@ -164,23 +248,33 @@ class MwbMatrix(
     // ---- MwbInputHost：路由到当前控制目标 ----
 
     override fun sendMouseMove(dx: Int, dy: Int) {
-        target()?.sendMouseMove(dx, dy)
+        val nt = currentNodeTarget
+        if (nt != null) relayConnection()?.sendMouseMove(dx, dy, nt.machineId)
+        else target()?.sendMouseMove(dx, dy)
     }
 
     override fun sendMouseButton(dwFlags: Int) {
-        target()?.sendMouseButton(dwFlags)
+        val nt = currentNodeTarget
+        if (nt != null) relayConnection()?.sendMouseButton(dwFlags, nt.machineId)
+        else target()?.sendMouseButton(dwFlags)
     }
 
     override fun sendWheel(deltaNotches: Int, horizontal: Boolean) {
-        target()?.sendWheel(deltaNotches, horizontal)
+        val nt = currentNodeTarget
+        if (nt != null) relayConnection()?.sendWheel(deltaNotches, horizontal, nt.machineId)
+        else target()?.sendWheel(deltaNotches, horizontal)
     }
 
     override fun sendKey(vk: Int, dwFlags: Int) {
-        target()?.sendKey(vk, dwFlags)
+        val nt = currentNodeTarget
+        if (nt != null) relayConnection()?.sendKey(vk, dwFlags, nt.machineId)
+        else target()?.sendKey(vk, dwFlags)
     }
 
     override fun sendText(text: String) {
-        target()?.sendText(text)
+        val nt = currentNodeTarget
+        if (nt != null) relayConnection()?.sendText(text, nt.machineId)
+        else target()?.sendText(text)
     }
 
     companion object {

@@ -8,8 +8,8 @@
   A standalone fork of **Mouse Without Borders** from [Microsoft PowerToys](https://github.com/microsoft/PowerToys): modern redesigned settings UI, portable single-file exe, 6 cursor themes, and an Android app for remote touchpad or matrix controlled-screen mode.
 
   [![Release](https://img.shields.io/github/v/release/Samuel5945/lig-mouse?label=Release&color=3b6ff6)](https://github.com/Samuel5945/lig-mouse/releases)
-  [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.2.0)
-  [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.2.0)
+  [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.3.0)
+  [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.3.0)
   [![License](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
 
   <a href="README.md">中文</a> · **English**<br>
@@ -21,15 +21,15 @@
 
 ## Download
 
-Current version: **0.2**. GitHub Release and netdisk mirrors contain the exact same files:
+Current version: **0.3**. GitHub Release and netdisk mirrors contain the exact same files:
 
 | Package | Platform | Size | Notes |
 | --- | --- | --- | --- |
-| `lig-mouse-standalone-0.2.exe` | Windows 10 1809+ / Windows 11 | ~90 MB | Portable single file with bundled .NET 10 runtime; self-extracts on first launch, starts in ~0.3 s afterwards |
-| `lig-mouse-android-0.2.apk` | Android 8.0+ (phone / tablet) | ~9 MB | Remote touchpad & matrix controlled-screen mode; must share the same LAN with the PC |
+| `lig-mouse-standalone-0.3.exe` | Windows 10 1809+ / Windows 11 | ~90 MB | Portable single file with bundled .NET 10 runtime; self-extracts on first launch, starts in ~0.3 s afterwards |
+| `lig-mouse-android-0.3.apk` | Android 8.0+ (phone / tablet) | ~9 MB | Remote touchpad & matrix controlled-screen mode, plus Android-to-Android control; must share the same LAN with the PC |
 
 **Download mirrors:**
-- [GitHub Release v0.2.0](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.2.0) (recommended, direct assets)
+- [GitHub Release v0.3.0](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.3.0) (recommended, direct assets)
 - [Quark Netdisk](https://pan.quark.cn/s/e34991addbf7) (no passcode required)
 - [Baidu Netdisk](https://pan.baidu.com/s/1X5WIU_VOaB0_0vDUgAraqw?pwd=x2pl) (passcode embedded, `x2pl`)
 
@@ -96,6 +96,7 @@ Turn a phone or tablet into a wireless touchpad & keyboard for your PCs, **or jo
 - **Controlled Send behavior**: Send acts like Enter on the PC by default. Turn off "Phone Send acts like PC Send" on the PC to type text without submitting.
 - **Attachments**: images, videos and any file transfer over LAN into `Downloads\无界鼠标手机端\` on the PC; images land on the clipboard and auto-paste into the focused window.
 - **Multi-machine & persistence**: connects to all listed PCs simultaneously and follows edge switching; UDP auto-discovery removes manual IP entry; foreground service keeps links alive while picking files or switching apps.
+- **Android-to-Android control (via PC relay)**: on the Control PC tab, nearby Android devices with **Join Matrix** enabled appear automatically as controllable node cards — tap one to open a touchpad session relayed through the PC. The controlled device needs **Accessibility and Draw-over-other-apps permissions** enabled (touch injection stops if the OS revokes accessibility), and both devices must connect to the same relaying PC (node discovery uses UDP `15105`).
 
 ### Mobile Screenshots
 
@@ -122,7 +123,7 @@ See [mobile/README.md](mobile/README.md) ([中文](mobile/README.zh-CN.md)) for 
 - **LAN-only traffic**: no cloud services and no telemetry; data never leaves your local network.
 - **Encrypted handshake**: the Android app derives an AES-256-CBC key from the security key using PBKDF2-HmacSHA512 (100,000 iterations); plaintext key appears only inside the handshake.
 - **Strict authentication**: only devices with the correct security key are auto-accepted; wrong keys are dropped by the PC.
-- **Firewall ports**: allow TCP `15100` (PC control) and `15101` (mobile control); discovery additionally uses UDP broadcast. Rotate the default key on untrusted networks.
+- **Firewall ports**: allow TCP `15100` (PC control) and `15101` (mobile control); discovery additionally uses UDP broadcast (Android-to-Android node discovery also uses UDP `15105`). Rotate the default key on untrusted networks.
 
 ## FAQ & Advanced Options
 

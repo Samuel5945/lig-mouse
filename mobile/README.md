@@ -52,7 +52,7 @@ Two independent roles live side by side in one app:
 
 ## Quick Start
 
-**Prerequisites**: run Boundless Mouse **v0.2+** on the PC (security key visible on the settings page; auto-discovery and port 15101 enabled) and connect your Android device to the **same Wi-Fi / LAN**.
+**Prerequisites**: run Boundless Mouse **v0.3+** on the PC (security key visible on the settings page; auto-discovery and port 15101 enabled) and connect your Android device to the **same Wi-Fi / LAN**.
 
 ### Mode A — Control PC
 
@@ -68,6 +68,12 @@ Two independent roles live side by side in one app:
 3. Tap **Enable & join matrix**. A PC mouse can now cross the screen edge straight into this Android device.
 4. Tap **Turn off** in the status bar to leave the matrix completely.
 
+### Mode C — Android-to-Android Control (via PC relay)
+
+1. On the controlled Android device, enable **Join Matrix** per Mode B and keep **Accessibility** and **Display over other apps** permissions turned on. If the peer discovers this device but touches don't register, re-check Accessibility first — Android can revoke it after app force-stop, cleanup or power-saving restrictions.
+2. On the controlling Android device, connect to the **same PC** on the **Control PC** tab. Nearby controllable Android nodes appear as cards automatically; tap **Control** to open a touchpad session.
+3. Data path: mouse/keyboard packets from the controller go to the PC over TCP `15101`, and the PC relays them to the target Android node by `machineId`; controlled Android nodes answer discovery on UDP `15105`.
+
 ## Permissions
 
 | Permission | Purpose |
@@ -75,7 +81,7 @@ Two independent roles live side by side in one app:
 | Accessibility service (`PhoneNodeAccessibilityService`) | Executes clicks, gestures and text injection in Join Matrix mode; not needed for pure remote control of a PC |
 | Draw over other apps | Renders the cursor overlay on this Android screen when a PC controls it |
 | Foreground service & notifications | Keeps background matrix connections alive under system memory pressure |
-| Network / local LAN | TCP 15100 / 15101 control channels and UDP broadcast discovery |
+| Network / local LAN | TCP 15100 / 15101 control channels, UDP broadcast discovery and UDP `15105` Android node discovery |
 
 ## Building
 
@@ -102,7 +108,7 @@ Reuses the native Mouse Without Borders TCP control channel (default `15101`) �
 **Constraints & notes**:
 - Device names are ASCII up to 32 bytes by protocol specification.
 - Traffic follows the direct IP route to the PC; the app does not tunnel traffic through Tailscale/VPN interfaces on its own.
-- Pair with desktop **v0.2+** for auto-discovery, file receiving, Chinese input and Android controlled-node support.
+- Pair with desktop **v0.3+** for auto-discovery, file receiving, Chinese input, Android controlled-node support and Android-to-Android relay control.
 </details>
 
 ## License

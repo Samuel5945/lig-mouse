@@ -8,8 +8,8 @@
   从 Microsoft PowerToys「Mouse Without Borders」独立重制的开源版本：现代化设置界面、免安装单文件、6 套指针主题，以及可遥控也可作为被控屏加入矩阵的安卓端。
 
   [![Release](https://img.shields.io/github/v/release/Samuel5945/lig-mouse?label=Release&color=3b6ff6)](https://github.com/Samuel5945/lig-mouse/releases)
-  [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.2.0)
-  [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.2.0)
+  [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.3.0)
+  [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.3.0)
   [![License](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
 
   **中文** · <a href="README.en.md">English</a><br>
@@ -21,15 +21,15 @@
 
 ## 下载与安装
 
-当前版本 **0.2**。GitHub Release 与网盘附件内容一致，任选其一即可：
+当前版本 **0.3**。GitHub Release 与网盘附件内容一致，任选其一即可：
 
 | 安装包 | 适用平台 | 大小 | 说明 |
 | --- | --- | --- | --- |
-| `lig-mouse-standalone-0.2.exe` | Windows 10 1809+ / Windows 11 | 约 90 MB | 免安装单文件，内置 .NET 10 运行时；首次启动自解压，之后启动约 0.3 秒 |
-| `lig-mouse-android-0.2.apk` | Android 8.0+（手机 / 平板） | 约 9 MB | 安卓遥控与触控台、本机被控入矩阵；需与电脑在同一局域网 |
+| `lig-mouse-standalone-0.3.exe` | Windows 10 1809+ / Windows 11 | 约 90 MB | 免安装单文件，内置 .NET 10 运行时；首次启动自解压，之后启动约 0.3 秒 |
+| `lig-mouse-android-0.3.apk` | Android 8.0+（手机 / 平板） | 约 9 MB | 安卓遥控与触控台、本机被控入矩阵、安卓互控；需与电脑在同一局域网 |
 
 **下载渠道**：
-- [GitHub Release v0.2.0](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.2.0)（推荐，附件直下）
+- [GitHub Release v0.3.0](https://github.com/Samuel5945/lig-mouse/releases/tag/v0.3.0)（推荐，附件直下）
 - [夸克网盘](https://pan.quark.cn/s/e34991addbf7)（无需提取码）
 - [百度网盘](https://pan.baidu.com/s/1X5WIU_VOaB0_0vDUgAraqw?pwd=x2pl)（提取码已拼在链接中，密码 `x2pl`）
 
@@ -96,6 +96,7 @@
 - **发送行为可控**：App 端点「发送」默认等同电脑回车；在电脑设置页关闭「手机上发送等同电脑发送」后，只输入文字到当前输入框而不提交。
 - **附件直传**：图片、视频与任意文件走局域网直传电脑 `下载\无界鼠标手机端\`；图片自动写入电脑剪贴板并粘贴到焦点窗口。
 - **多机与保活**：同时连接矩阵内多台电脑并跟随边缘切换；UDP 广播自动发现免输 IP；前台服务保活，选文件或切后台不断连。
+- **安卓互控（经电脑中继）**：控制端「遥控电脑」连接页会自动列出同一局域网内已开启「本机被控」的安卓设备，点卡片即可经电脑中继进入触控台操控另一台安卓。被控端需开启「本机被控」并保持**无障碍服务与悬浮窗权限开启**（系统回收无障碍权限时触控不会生效），且两端连接同一台电脑中继（检索走 UDP `15105`）。
 
 ### 手机界面预览
 
@@ -122,7 +123,7 @@
 - **纯局域网通信**：不连接任何云端服务，没有遥测，传输只发生在同一局域网内。
 - **加密握手**：配对凭据为安全码；手机端用 PBKDF2-HmacSHA512（10 万轮）派生 AES-256-CBC 密钥，明文安全码只出现在握手包中。
 - **严格校验**：只有持正确安全码的设备会被自动接受，密钥错误时电脑端直接断开连接。
-- **防火墙端口**：需放行 TCP `15100`（电脑主控通道）与 `15101`（手机主控通道）；自动发现使用 UDP 广播。在不可信网络中使用时请自行更换默认安全码。
+- **防火墙端口**：需放行 TCP `15100`（电脑主控通道）与 `15101`（手机主控通道）；自动发现使用 UDP 广播（安卓互控的被控检索另用 UDP `15105`）。在不可信网络中使用时请自行更换默认安全码。
 
 ## 常见问题与进阶设置
 

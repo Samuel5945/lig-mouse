@@ -104,6 +104,21 @@ class MwbConnection(
         )
     }
 
+    /** 通知目标节点收起悬浮光标并退出被控激活态（切走/断开时使用）。 */
+    fun sendHideMouse(des: Int = pcMachineId) {
+        if (state != State.CONNECTED) return
+        sendQueue?.offer(
+            MwbProtocol.buildPacket(
+                MwbProtocol.TYPE_HIDE_MOUSE,
+                packetId.incrementAndGet(),
+                myMachineId,
+                des,
+                machineName,
+                magicNumber,
+            ),
+        )
+    }
+
     private fun buildHeartbeatPacket(): ByteArray {
         val node = broadcastNodeMode
         val des = if (node) MwbProtocol.ID_ALL else pcMachineId

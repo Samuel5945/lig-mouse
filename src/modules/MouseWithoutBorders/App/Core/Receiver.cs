@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation
+// Copyright (c) Microsoft Corporation
 // The Microsoft Corporation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
@@ -83,6 +83,54 @@ internal static class Receiver
 
     private static System.Drawing.Point lastXY;
 
+    /// <summary>
+    /// 安卓端操控另一台安卓：被控安卓不监听 15101 TCP，由矩阵内电脑把控制端发来的
+    /// Mouse/Keyboard/HideMouse 按目标 machineId 中转到被控安卓已建立的连接上。
+    /// 返回 true 表示该包目标是节点手机，本机不再做本地注入或隐藏本机光标处理。
+    /// </summary>
+    private static bool TryRelayToNodePhone(DATA package)
+    {
+        if (package.Des == Common.MachineID || package.Des == ID.ALL)
+        {
+            return false;
+        }
+
+        SocketStuff sk = Common.Sk;
+        if (sk == null)
+        {
+            return false;
+        }
+
+        int sentCount = 0;
+        lock (sk.TcpSocketsLock)
+        {
+            foreach (TcpSk t in sk.TcpSockets)
+            {
+                if (t != null && t.MachineId == (uint)package.Des && t.Status == SocketStatus.Connected)
+                {
+                    try
+                    {
+                        _ = sk.TcpSend(t, package);
+                        sentCount++;
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogDebug($"Relay to phone {(int)package.Des} failed: {e.Message}");
+                    }
+                }
+            }
+        }
+
+        if (sentCount > 0)
+        {
+            Logger.LogDebug($"Relayed {package.Type} src={package.Src} des={package.Des} count={sentCount}");
+            return true;
+        }
+
+        // 只有目标是已知被控节点手机时才在本机直接吞掉；普通电脑目标保持原逻辑不变。
+        return MachineStuff.IsNodePhoneTarget(package.Des);
+    }
+
     internal static void ProcessPackage(DATA package, TcpSk tcp)
     {
         if (!PreProcess(package))
@@ -94,6 +142,11 @@ internal static class Receiver
         {
             case PackageType.Keyboard:
                 Package.PackageReceived.Keyboard++;
+                if (TryRelayToNodePhone(package))
+                {
+                    break;
+                }
+
                 if (package.Des == Common.MachineID || package.Des == ID.ALL)
                 {
                     JustGotAKey = Common.GetTick();
@@ -130,6 +183,11 @@ internal static class Receiver
 
             case PackageType.Mouse:
                 Package.PackageReceived.Mouse++;
+
+                if (TryRelayToNodePhone(package))
+                {
+                    break;
+                }
 
                 if (package.Des == Common.MachineID || package.Des == ID.ALL)
                 {
@@ -411,6 +469,11 @@ internal static class Receiver
                 break;
 
             case PackageType.HideMouse:
+                if (TryRelayToNodePhone(package))
+                {
+                    break;
+                }
+
                 Clipboard.HasSwitchedMachineSinceLastCopy = true;
                 Common.HideMouseCursor(true);
                 Helper.MainFormDotEx(false);
@@ -457,3 +520,6 @@ internal static class Receiver
         Common.SetToggleIcon(new int[Common.TOGGLE_ICONS_SIZE] { Common.ICON_BIG_CLIPBOARD, -1, Common.ICON_BIG_CLIPBOARD, -1 });
     }
 }
+
+
+
