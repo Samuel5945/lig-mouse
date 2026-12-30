@@ -132,6 +132,10 @@ internal static class Event
                         Logger.Log($"[NodePhone] MouseEvent sent to Des={MousePackage.Des} rawDx={MousePackage.Md.X} rawDy={MousePackage.Md.Y} e=({e.X},{e.Y})");
                     }
                 }
+                else if (isNodePhoneTarget)
+                {
+                    Logger.Log($"[NodePhone] MouseEvent btn Des={MousePackage.Des} flags=0x{MousePackage.Md.dwFlags:X} rawX={MousePackage.Md.X} rawY={MousePackage.Md.Y} e=({e.X},{e.Y})");
+                }
 
                 if (MousePackage.Md.dwFlags is WM.WM_LBUTTONUP or WM.WM_RBUTTONUP)
                 {

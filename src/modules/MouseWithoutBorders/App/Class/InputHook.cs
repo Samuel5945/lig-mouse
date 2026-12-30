@@ -217,9 +217,8 @@ namespace MouseWithoutBorders.Class
             hookCallbackMouseData.Y = Math.Clamp(hookCallbackMouseData.Y, pb.Top, maxY);
         }
 
-        private static System.Drawing.Point lastNodeRawPt = new System.Drawing.Point();
-        private static bool lastNodeRawPtValid = false;
         private static ID lastNodeTrackTargetId = ID.NONE;
+        private static long nodeWarmupUntilTick = 0L;
 
         private int MouseHookProc(int nCode, int wParam, IntPtr lParam)
         {
@@ -314,26 +313,34 @@ namespace MouseWithoutBorders.Class
                             {
                                 if (nodePhoneTarget)
                                 {
-                                    // 节点手机相对位移必须用「本帧 Pt - 上帧 Pt」：
-                                    // Common.LastPos 在 HideMouseCursor 后停在屏幕中心，而首帧 Pt 在屏幕边缘，
-                                    // 用 Pt-LastPos 会算出上千像素跳变，把手机上光标本机第一帧就推出屏幕右边缘。
+                                    // 实测（rawMove 采样）：WH_MOUSE_LL 拦截输入后物理光标停在 (1280,4) 不动，
+                                    // 钩子结构里的 Pt = 该停放位置 + 本次单事件的物理位移（鼠标弹道已计入）。
+                                    // 因此 Pt - GetCursorPos 就是平滑的单帧位移；Pt - 上帧Pt 会退化成位移差分导致光标抽搐。
+                                    long nowTick = Common.GetTick();
                                     ID curTargetId = MachineStuff.desMachineID;
                                     if (curTargetId != lastNodeTrackTargetId)
                                     {
                                         lastNodeTrackTargetId = curTargetId;
-                                        lastNodeRawPtValid = false;
+                                        nodeWarmupUntilTick = nowTick + 80L;
                                     }
 
-                                    System.Drawing.Point rawPt = new System.Drawing.Point(mouseHookStruct.Pt.x, mouseHookStruct.Pt.y);
-                                    if (!lastNodeRawPtValid)
+                                    System.Drawing.Point physPos = new System.Drawing.Point();
+                                    NativeMethods.GetCursorPos(ref physPos);
+                                    int rawDx = mouseHookStruct.Pt.x - physPos.X;
+                                    int rawDy = mouseHookStruct.Pt.y - physPos.Y;
+
+                                    // 切机瞬间 HideMouseCursor 用 SetCursorPos 搬回物理光标，头 80ms 内 Pt 仍是旧边缘坐标（上千像素跳变），整段归零；
+                                    // 稳态下单帧超过 400px 也视为瞬移异常直接丢弃，不往手机上送。
+                                    if (nowTick < nodeWarmupUntilTick || Math.Abs(rawDx) > 400 || Math.Abs(rawDy) > 400)
                                     {
-                                        lastNodeRawPt = rawPt;
-                                        lastNodeRawPtValid = true;
+                                        dx = 0;
+                                        dy = 0;
                                     }
-
-                                    dx = Math.Clamp(rawPt.X - lastNodeRawPt.X, -250, 250);
-                                    dy = Math.Clamp(rawPt.Y - lastNodeRawPt.Y, -250, 250);
-                                    lastNodeRawPt = rawPt;
+                                    else
+                                    {
+                                        dx = rawDx;
+                                        dy = rawDy;
+                                    }
                                 }
                                 else
                                 {
