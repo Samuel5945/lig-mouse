@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -360,7 +361,7 @@ fun KeyToolbar(
                         },
                     ) {
                         Text(
-                            t("编辑", "Edit"),
+                            t("管理", "Manage"),
                             fontSize = 13.sp,
                             color = MwbColors.AccentSoft,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -450,20 +451,21 @@ fun KeyToolbar(
                                     scaleX = 1.07f
                                     scaleY = 1.07f
                                     shadowElevation = 14f
-                                    shape = RoundedCornerShape(20.dp)
+                                    shape = RoundedCornerShape(14.dp)
                                     clip = false
                                 }
                             },
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (editMode) MwbColors.SurfaceVariant else Color.Transparent,
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (editMode) MwbColors.SurfaceVariant else MwbColors.SurfaceDeep,
                             border = BorderStroke(
                                 1.dp,
                                 if (editMode) MwbColors.Accent else MwbColors.BorderStrong,
                             ),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable(enabled = draggingId == null) { handleChipClick() },
                         ) {
                             Row(
@@ -522,13 +524,13 @@ fun KeyToolbar(
                 border = BorderStroke(1.dp, MwbColors.Border),
                 modifier = Modifier
                     .padding(start = 6.dp)
-                    .size(width = 36.dp, height = 40.dp)
+                    .size(width = 40.dp, height = 44.dp)
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         showPicker = true
                     },
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text("⋯", fontSize = 16.sp, color = MwbColors.TextSecondary)
                 }
             }

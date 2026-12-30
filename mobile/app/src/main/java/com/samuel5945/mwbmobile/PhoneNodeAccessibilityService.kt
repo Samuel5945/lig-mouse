@@ -12,7 +12,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * 手机作为「被控屏」时的本机输入注入器（免 root）。
+ * 安卓设备作为「被控屏」时的本机输入注入器（免 root）。
  *
  * 所有手势状态只在主线程（mainHandler）读写，代次号（flightGen）防止过期回调误清新手势：
  * - 左键：按下先记状态，移动超阈值才起「续笔（willContinue）」拖动；未拖动松开视为点击。

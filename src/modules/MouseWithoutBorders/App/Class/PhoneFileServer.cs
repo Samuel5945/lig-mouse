@@ -196,9 +196,9 @@ internal static class PhoneFileServer
             Common.ShowToolTip(
                 isImage
                     ? (useClipboard
-                        ? I18n.T($"已收到手机传来的 {fileName}（{path}），图片已放入剪贴板，Ctrl+V 即可粘贴。", $"Received {fileName} ({path}) from the phone. The image is on the clipboard — press Ctrl+V to paste.")
-                        : I18n.T($"已收到手机传来的 {fileName}（{path}）。图片较大未入剪贴板。", $"Received {fileName} ({path}) from the phone. The image is too large for the clipboard."))
-                    : I18n.T($"已收到手机传来的 {fileName}（{path}）。", $"Received {fileName} ({path}) from the phone."),
+                        ? I18n.T($"已收到安卓设备传来的 {fileName}（{path}），图片已放入剪贴板，Ctrl+V 即可粘贴。", $"Received {fileName} ({path}) from the Android device. The image is on the clipboard — press Ctrl+V to paste.")
+                        : I18n.T($"已收到安卓设备传来的 {fileName}（{path}）。图片较大未入剪贴板。", $"Received {fileName} ({path}) from the Android device. The image is too large for the clipboard."))
+                    : I18n.T($"已收到安卓设备传来的 {fileName}（{path}）。", $"Received {fileName} ({path}) from the Android device."),
                 4000);
         }
         finally

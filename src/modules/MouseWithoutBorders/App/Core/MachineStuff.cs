@@ -780,7 +780,7 @@ internal static class MachineStuff
         // 广播：据此维护手机名单，并把占着布局位置的手机摘出去（见 PhoneRegistry）。
         // 必须在下面「已在机器池里直接返回」之前做，否则老手机永远没机会被登记。
         TrackPhone(package, name);
-        bool newlyNode = TrackNodePhone(package, name);
+        TrackNodePhone(package, name);
 
         // 服务端 socket 建连时 MachineName 可能只取了 IP 首段（如 "192"，不含点号导致后续不会被重填），
         // 按对端 MachineId 回填真实机器名，否则 SkSend 对 ID.ALL 广播（如 Matrix）会因 InMachineMatrix 为 false 而漏发。
@@ -817,8 +817,10 @@ internal static class MachineStuff
                 newDesMachineID = desMachineID = package.Src;
             }
 
-            // 已在机器池里的手机切换为「被控节点」时，也补进空闲矩阵槽（仅开启那一拍补一次）。
-            if (newlyNode && package.Des == ID.ALL && !InMachineMatrix(name))
+            // 被控节点断线后，机器池和运行时节点名单可能仍然保留，但矩阵槽已被清掉。
+            // 不能只依赖“第一次标记为节点”补位；每次节点心跳发现槽位缺失都要恢复，
+            // 否则安卓端断开后重连只会成为普通连接，电脑永远无法再跨屏进入它。
+            if (package.Des == ID.ALL && PhoneRegistry.IsNodePhone(name) && !InMachineMatrix(name))
             {
                 _ = TryAppendToMatrixFreeSlot(name, package.Des);
             }

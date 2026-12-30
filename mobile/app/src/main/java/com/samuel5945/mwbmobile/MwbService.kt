@@ -43,7 +43,7 @@ class MwbService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification: Notification =
             Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("无界鼠标·手机端")
+                .setContentTitle("无界鼠标·安卓端")
                 .setContentText("已连接电脑，触控板/键盘保持可用")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setOngoing(true)

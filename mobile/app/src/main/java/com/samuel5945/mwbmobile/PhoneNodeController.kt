@@ -12,7 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.abs
 
 /**
- * 手机被控节点的「虚拟光标 + 输入路由」控制器。
+ * 安卓设备被控节点的「虚拟光标 + 输入路由」控制器。
  * PC 切到本机后，鼠标/键盘包经此转成安卓本机触摸手势、文字与系统动作。
  * 安卓原生鼠标指针不会被无障碍驱动，因此用悬浮橘猫光标负责视觉定位与越界切屏。
  */
@@ -174,7 +174,7 @@ object PhoneNodeController {
         val a11y = PhoneNodeAccessibilityService.instance
         if (a11y == null || !Settings.canDrawOverlays(app)) {
             PhoneNodeHub.refreshPermissions()
-            mainHandler.post { PhoneNodeHub.statusText = "需在手机开启「悬浮窗」和「无障碍」权限后才能被控制" }
+            mainHandler.post { PhoneNodeHub.statusText = "需在本机开启「悬浮窗」和「无障碍」权限后才能被控制" }
             return
         }
 

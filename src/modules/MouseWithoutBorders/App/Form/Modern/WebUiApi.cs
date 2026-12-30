@@ -379,8 +379,8 @@ internal static class WebUiApi
         if (PhoneRegistry.IsPhone(target))
         {
             throw new WebUiApiException(
-                I18n.T($"{target} 是手机端，不占用电脑位置，不需要添加。",
-                       $"{target} is a phone — it doesn't take a PC slot and doesn't need adding."));
+                I18n.T($"{target} 是安卓设备，不占用电脑位置，不需要添加。",
+                       $"{target} is an Android device — it doesn't take a PC slot and doesn't need adding."));
         }
 
         // 连接前先把前端可能改过的安全码落盘，避免带着旧安全码发起请求；

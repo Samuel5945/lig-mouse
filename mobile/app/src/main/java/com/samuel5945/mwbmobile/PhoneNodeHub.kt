@@ -10,7 +10,7 @@ import androidx.compose.runtime.setValue
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 手机作为「被控屏节点」的全局状态与矩阵拓扑中枢。
+ * 安卓设备作为「被控屏节点」的全局状态与矩阵拓扑中枢。
  *
  * 线程纪律（同 MwbMatrixHub）：Compose Snapshot State 只在主线程写；
  * 收包线程只读写 @Volatile 字段与 ConcurrentHashMap / synchronized 数据。
@@ -136,7 +136,16 @@ object PhoneNodeHub {
         val key = prefs.getString("key", "") ?: ""
         if (pcs.isEmpty() || key.isEmpty()) {
             android.util.Log.w("PhoneNodeHub", "ensureNodeConnected skipped: pcs=${pcs.size}, hasKey=${key.isNotEmpty()}")
+            val reason = if (pcs.isEmpty()) {
+                t("被控已开启，但还没有保存电脑：请先添加电脑后再开启被控", "Node enabled, but no PC saved. Add a PC first")
+            } else {
+                t("被控已开启，但还没有保存安全码：请填写安全码后再开启被控", "Node enabled, but security key is missing. Enter the key first")
+            }
+            mainHandler.post { statusText = reason }
             return
+        }
+        if (statusText.startsWith("被控已开启") || statusText.startsWith("Node enabled")) {
+            mainHandler.post { statusText = "" }
         }
         val machineId = prefs.getInt("machineId", 0).let {
             if (it == 0) {

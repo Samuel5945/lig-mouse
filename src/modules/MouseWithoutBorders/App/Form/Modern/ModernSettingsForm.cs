@@ -1089,8 +1089,8 @@ namespace MouseWithoutBorders
                 shakeCard,
                 44,
                 I18n.T("快速晃动时临时放大指针", "Enlarge the pointer briefly on a quick shake"),
-                I18n.T("在屏幕上快速左右甩动鼠标，指针会临时放大方便寻找，停下约 1 秒后自动还原；手机触控板上快速左右滑动同样有效。",
-                       "Shake the pointer quickly left and right on screen — it enlarges so you can spot it, then shrinks back about a second after you stop. Fast left-right swipes on the phone touchpad work the same."),
+                I18n.T("在屏幕上快速左右甩动鼠标，指针会临时放大方便寻找，停下约 1 秒后自动还原；安卓设备触控板上快速左右滑动同样有效。",
+                       "Shake the pointer quickly left and right on screen — it enlarges so you can spot it, then shrinks back about a second after you stop. Fast left-right swipes on the Android touchpad work the same."),
                 () => PointerFx.ShakeEnlarge,
                 v => PointerFx.SetShakeEnlarge(v));
             _ = AddText(
@@ -1245,7 +1245,7 @@ namespace MouseWithoutBorders
             // 卡片 3：使用引导
             RoundedCard guideCard = AddCard(page, 0, 588, 704, 190, I18n.T("使用引导", "Guide"), null);
             AddText(guideCard, I18n.T("1. 打开上面的「快速晃动时临时放大指针」，在屏幕上快速左右甩动鼠标试试看。", "1. Turn on shake-to-zoom above, then shake the pointer quickly left and right on screen to try it."), 24, 46, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
-            AddText(guideCard, I18n.T("2. 用手机控制电脑时，在触控板上快速左右滑动即可触发，不用满屏找指针。", "2. When controlling the PC from the phone, just swipe left and right quickly on the touchpad — no need to hunt for the pointer."), 24, 74, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
+            AddText(guideCard, I18n.T("2. 用安卓设备控制电脑时，在触控板上快速左右滑动即可触发，不用满屏找指针。", "2. When controlling the PC from an Android device, just swipe left and right quickly on the touchpad — no need to hunt for the pointer."), 24, 74, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
             AddText(guideCard, I18n.T("3. 「指针美化」改动即时生效：先挑样式（经典/圆润/准星/圆点/三角），再选颜色和大小。", "3. Pointer styling applies instantly: pick a style (Classic/Rounded/Crosshair/Dot/Triangle), then a color and size."), 24, 102, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
             AddText(guideCard, I18n.T("4. 关闭「启用美化」会立即还原系统指针，并暂停样式/颜色/尺寸的调整（需重新开启再调）；晃动放大不受影响，晃动时用白色经典箭头放大。", "4. Turning styling off restores the system pointer at once and pauses style/color/size edits; shake-to-zoom keeps working with a white classic arrow."), 24, 130, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
             AddText(guideCard, I18n.T("5. 若程序异常退出导致指针没有还原，重新打开一次无界鼠标即可恢复。", "5. If the app exits abnormally and leaves a custom pointer behind, simply start Boundless Mouse once more to restore it."), 24, 158, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
@@ -1502,10 +1502,10 @@ namespace MouseWithoutBorders
                 }
             };
 
-            RoundedCard phoneCard = AddCard(page, 0, 496, 704, 204, I18n.T("手机连接（可选）", "Phone connection (optional)"), I18n.T("手机打开「无界鼠标·手机端」app，选择本机并输入相同安全码即可配对。", "Open Boundless Mouse Mobile, select this PC, and enter the same security key to pair."));
+            RoundedCard phoneCard = AddCard(page, 0, 496, 704, 204, I18n.T("安卓设备连接（可选）", "Android device connection (optional)"), I18n.T("在安卓设备上打开「无界鼠标」App，选择本机并输入相同安全码即可配对。", "Open Boundless Mouse on your Android device, select this PC, and enter the same security key to pair."));
             phoneDiscoveryLabel = AddText(phoneCard, I18n.T("● 自动发现：未运行", "● Auto-discovery: not running"), 24, 76, 9.5f, FontStyle.Bold, ModernTheme.TextSecondary, 640);
             phoneListLabel = AddText(phoneCard, "", 24, 104, 9f, FontStyle.Regular, ModernTheme.TextSecondary, 640);
-            AddText(phoneCard, I18n.T("看不到本机时，请确认手机与本机连接同一 Wi-Fi，并允许防火墙访问。", "PC not listed? Connect the phone to the same Wi-Fi and allow firewall access."), 24, 134, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 520);
+            AddText(phoneCard, I18n.T("看不到本机时，请确认安卓设备与电脑连接同一 Wi-Fi，并允许防火墙访问。", "PC not listed? Connect the Android device to the same Wi-Fi and allow firewall access."), 24, 134, 8.5f, FontStyle.Regular, ModernTheme.TextSecondary, 520);
 
             FlatButton openRecv = new FlatButton
             {
@@ -1542,7 +1542,7 @@ namespace MouseWithoutBorders
                 List<(string MachineName, string Address)> phones = Common.Sk?.GetConnectedMachineSummaries();
                 if (phones == null || phones.Count == 0)
                 {
-                    phoneListLabel.Text = I18n.T("已连接手机：暂无", "Connected phones: none");
+                    phoneListLabel.Text = I18n.T("已连接安卓设备：暂无", "Connected Android devices: none");
                 }
                 else
                 {
