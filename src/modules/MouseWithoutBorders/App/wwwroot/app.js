@@ -615,7 +615,8 @@ function buildLayoutPage(page) {
     input.addEventListener("input", () => refreshMatrixPreview());
     refs.slotInputs.push(input);
     const row = el("div", { class: "card-row slot-row" },
-      el("div", { class: "field-label", text: t(DICT.slot) + (i + 1) }));
+      el("div", { class: "field-label", text: t(DICT.slot) + (i + 1) }),
+      input);
     slotsCard.append(row);
     refs.slotRows.push(row);
   }
