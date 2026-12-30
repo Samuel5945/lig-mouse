@@ -217,7 +217,7 @@ namespace MouseWithoutBorders.Class
             hookCallbackMouseData.Y = Math.Clamp(hookCallbackMouseData.Y, pb.Top, maxY);
         }
 
-        private static Point lastNodeRawPt = new Point();
+        private static System.Drawing.Point lastNodeRawPt = new System.Drawing.Point();
         private static bool lastNodeRawPtValid = false;
         private static ID lastNodeTrackTargetId = ID.NONE;
 
@@ -324,7 +324,7 @@ namespace MouseWithoutBorders.Class
                                         lastNodeRawPtValid = false;
                                     }
 
-                                    Point rawPt = new Point(mouseHookStruct.Pt.x, mouseHookStruct.Pt.y);
+                                    System.Drawing.Point rawPt = new System.Drawing.Point(mouseHookStruct.Pt.x, mouseHookStruct.Pt.y);
                                     if (!lastNodeRawPtValid)
                                     {
                                         lastNodeRawPt = rawPt;
