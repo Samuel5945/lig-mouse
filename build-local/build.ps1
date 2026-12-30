@@ -59,6 +59,37 @@ $outDll = Join-Path $repo 'dist\build\PowerToys.MouseWithoutBorders.dll'
     "-out:$outDll" "@$(Join-Path $repo 'dist\build\compile2.rsp')"
 if ($LASTEXITCODE -ne 0) { throw 'Main DLL compile failed.' }
 
+# 4b. Helper DLL（与主程序共用 IClipboardHelper 接口：接口签名或 FormHelper 变化时必须一起重编，
+# 否则预编译的旧 Helper 调新接口会 RPC 失败 / 拖拽代次为 0 被忽略）。沿用已安装的 exe 启动壳。
+$appSrc = Join-Path $repo 'src\modules\MouseWithoutBorders\App'
+$helperDir = Join-Path $appSrc 'Helper'
+$helperOutDir = Join-Path $repo 'dist\build\helper'
+$helperDll = Join-Path $helperOutDir 'PowerToys.MouseWithoutBordersHelper.dll'
+$helperRsp = Join-Path $helperOutDir 'compile.rsp'
+$helperRspLines = @(Get-Content (Join-Path $PSScriptRoot 'ResourceGen\refs.rsp'))
+$helperRspLines += '-res:"' + (Join-Path $helperOutDir 'MouseWithoutBorders.FormDot.resources') + '","MouseWithoutBorders.FormDot.resources"'
+$helperRspLines += '-res:"' + (Join-Path $helperOutDir 'MouseWithoutBorders.FormHelper.resources') + '","MouseWithoutBorders.FormHelper.resources"'
+$helperSrcs = @(
+    'Helper\FormDot.Designer.cs',
+    'Helper\FormDot.cs',
+    'Helper\FormHelper.Designer.cs',
+    'Helper\FormHelper.cs',
+    'Helper\NativeMethods.cs',
+    'Helper\Program.cs',
+    'Class\ClipboardHelperIpc.cs',
+    'Class\IClipboardHelper.cs',
+    'Class\IpcChannel.cs',
+    'Core\IpcChannelHelper.cs'
+)
+foreach ($s in $helperSrcs) { $helperRspLines += '"' + (Join-Path $appSrc $s) + '"' }
+$helperRspLines += '"' + (Join-Path $PSScriptRoot 'AssemblyAttrs.cs') + '"'
+$helperRspLines += '"' + (Join-Path $PSScriptRoot 'GpoWrapperStub.cs') + '"'
+Set-Content -Path $helperRsp -Value $helperRspLines -Encoding UTF8
+& $roslyn '-noconfig' '-nologo' '-nostdlib+' '-unsafe+' '-target:winexe' '-platform:x64' '-langversion:latest' `
+    '-define:MM_HELPER;TRACE;SHOW_ON_WINLOGON;CODE_ANALYSIS;CUSTOMIZE_LOGON_SCREEN' `
+    "-out:$helperDll" "@$helperRsp"
+if ($LASTEXITCODE -ne 0) { throw 'Helper DLL compile failed.' }
+
 # 5. stage the payload with the new DLL and wwwroot, then zip it
 # wwwroot 同步必须先删后拷：Copy-Item 对已存在目标会把源复制成目标的子目录。
 $wwwroot = Join-Path $repo 'src\modules\MouseWithoutBorders\App\wwwroot'
@@ -73,6 +104,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
 Copy-Item (Join-Path $appDir '*') $stage -Recurse -Force
 Copy-Item $outDll $stage -Force
+Copy-Item $helperDll $stage -Force
 Remove-Item (Join-Path $stage 'PowerToys.MouseWithoutBorders.pdb') -Force -ErrorAction SilentlyContinue
 $payload = Join-Path $repo 'dist\payload.zip'
 if (Test-Path $payload) { Remove-Item $payload -Force }

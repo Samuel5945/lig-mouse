@@ -41,85 +41,104 @@ internal static class ResourceGen
         (@"Assets\CursorThemes.resx", "MouseWithoutBorders.CursorThemes.resources"),
     };
 
+    private static readonly (string resx, string name)[] HelperMap =
+    {
+        (@"Helper\FormDot.resx", "MouseWithoutBorders.FormDot.resources"),
+        (@"Helper\FormHelper.resx", "MouseWithoutBorders.FormHelper.resources"),
+    };
+
     private static int Main()
     {
         foreach (var m in Map)
         {
-            string resxPath = Path.Combine(App, m.resx);
-            var xml = new XmlDocument();
-            xml.Load(resxPath);
-            using (var fs = File.Create(Path.Combine(OutDir, m.name)))
-            using (var w = new PreserializedResourceWriter(fs))
-            {
-                int count = 0;
-                foreach (XmlNode node in xml.DocumentElement.SelectNodes("data"))
-                {
-                    string name = node.Attributes["name"].Value;
-                    string type = node.Attributes["type"]?.Value ?? string.Empty;
-                    string mime = node.Attributes["mimetype"]?.Value ?? string.Empty;
-                    string value = node.SelectSingleNode("value").InnerText;
-                    try
-                    {
-                        if (type.StartsWith("System.Resources.ResXFileRef", StringComparison.Ordinal))
-                        {
-                            string rel = value.Split(';')[0].Trim();
-                            string filePath = Path.Combine(Path.GetDirectoryName(resxPath), rel);
-                            byte[] bytes = File.ReadAllBytes(filePath);
-                            if (filePath.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
-                            {
-                                w.AddTypeConverterResource(name, bytes, IcoType);
-                            }
-                            else if (filePath.EndsWith(".cur", StringComparison.OrdinalIgnoreCase)
-                                     || filePath.EndsWith(".ani", StringComparison.OrdinalIgnoreCase))
-                            {
-                                // 光标文件按原始字节存，运行时自己解出来写盘再 LoadCursorFromFile。
-                                w.AddResource(name, bytes);
-                            }
-                            else
-                            {
-                                w.AddTypeConverterResource(name, bytes, BmType);
-                            }
-                        }
-                        else if (mime == "application/x-microsoft.net.object.bytearray.base64")
-                        {
-                            byte[] bytes = Convert.FromBase64String(value);
-                            if (type.StartsWith("System.Drawing.Icon", StringComparison.Ordinal))
-                            {
-                                w.AddTypeConverterResource(name, bytes, IcoType);
-                            }
-                            else if (type.StartsWith("System.Drawing.Bitmap", StringComparison.Ordinal))
-                            {
-                                w.AddTypeConverterResource(name, bytes, BmType);
-                            }
-                            else
-                            {
-                                w.AddResource(name, bytes);
-                            }
-                        }
-                        else if (mime == "application/x-microsoft.net.object.binary.base64")
-                        {
-                            // 代码从不读取这些二进制条目（GetObject 只有 5 处，全是 Icon/Image，
-                            // 且都是 bytearray/FileRef 形式），net10 又没有 BinaryFormatter，直接跳过。
-                            Console.WriteLine("skip binary: " + m.name + " :: " + name);
-                        }
-                        else
-                        {
-                            w.AddResource(name, value);
-                        }
+            Emit(Path.Combine(App, m.resx), Path.Combine(OutDir, m.name));
+        }
 
-                        count++;
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("ERROR " + m.name + " :: " + name + " : " + ex.Message);
-                    }
-                }
-
-                w.Generate();
-                Console.WriteLine(m.name + ": " + count + " entries");
-            }
+        // Helper 单独重编时用：放子目录，避免被 mkresrsp.ps1 混进主程序资源
+        string helperOut = Path.Combine(OutDir, "helper");
+        Directory.CreateDirectory(helperOut);
+        foreach (var m in HelperMap)
+        {
+            Emit(Path.Combine(App, m.resx), Path.Combine(helperOut, m.name));
         }
 
         return 0;
+    }
+
+    private static void Emit(string resxPath, string outPath)
+    {
+        string nameForLog = Path.GetFileName(outPath);
+        var xml = new XmlDocument();
+        xml.Load(resxPath);
+        using (var fs = File.Create(outPath))
+        using (var w = new PreserializedResourceWriter(fs))
+        {
+            int count = 0;
+            foreach (XmlNode node in xml.DocumentElement.SelectNodes("data"))
+            {
+                string name = node.Attributes["name"].Value;
+                string type = node.Attributes["type"]?.Value ?? string.Empty;
+                string mime = node.Attributes["mimetype"]?.Value ?? string.Empty;
+                string value = node.SelectSingleNode("value").InnerText;
+                try
+                {
+                    if (type.StartsWith("System.Resources.ResXFileRef", StringComparison.Ordinal))
+                    {
+                        string rel = value.Split(';')[0].Trim();
+                        string filePath = Path.Combine(Path.GetDirectoryName(resxPath), rel);
+                        byte[] bytes = File.ReadAllBytes(filePath);
+                        if (filePath.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+                        {
+                            w.AddTypeConverterResource(name, bytes, IcoType);
+                        }
+                        else if (filePath.EndsWith(".cur", StringComparison.OrdinalIgnoreCase)
+                                 || filePath.EndsWith(".ani", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // 光标文件按原始字节存，运行时自己解出来写盘再 LoadCursorFromFile。
+                            w.AddResource(name, bytes);
+                        }
+                        else
+                        {
+                            w.AddTypeConverterResource(name, bytes, BmType);
+                        }
+                    }
+                    else if (mime == "application/x-microsoft.net.object.bytearray.base64")
+                    {
+                        byte[] bytes = Convert.FromBase64String(value);
+                        if (type.StartsWith("System.Drawing.Icon", StringComparison.Ordinal))
+                        {
+                            w.AddTypeConverterResource(name, bytes, IcoType);
+                        }
+                        else if (type.StartsWith("System.Drawing.Bitmap", StringComparison.Ordinal))
+                        {
+                            w.AddTypeConverterResource(name, bytes, BmType);
+                        }
+                        else
+                        {
+                            w.AddResource(name, bytes);
+                        }
+                    }
+                    else if (mime == "application/x-microsoft.net.object.binary.base64")
+                    {
+                        // 代码从不读取这些二进制条目（GetObject 只有 5 处，全是 Icon/Image，
+                        // 且都是 bytearray/FileRef 形式），net10 又没有 BinaryFormatter，直接跳过。
+                        Console.WriteLine("skip binary: " + nameForLog + " :: " + name);
+                    }
+                    else
+                    {
+                        w.AddResource(name, value);
+                    }
+
+                    count++;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("ERROR " + nameForLog + " :: " + name + " : " + ex.Message);
+                }
+            }
+
+            w.Generate();
+            Console.WriteLine(nameForLog + ": " + count + " entries");
+        }
     }
 }

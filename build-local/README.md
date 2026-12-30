@@ -12,6 +12,10 @@
 
 ## 步骤（全部在本仓库根目录执行）
 
+> 使用 `build.ps1` 一键跑完全部步骤时，还会同时重编并替换 `PowerToys.MouseWithoutBordersHelper.dll`
+> （因为 `IClipboardHelper.cs` / `FormHelper.cs` 归主程序和 Helper 共用，接口或拖拽校验逻辑改动后，
+> 只换主程序 DLL 会跟预编译的旧 Helper 不兼容）。手动按下面分步执行时需自行补上 Helper 的编译。
+
 ```bat
 set CSC="C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\Roslyn\csc.exe"
 set IBX=c:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe
