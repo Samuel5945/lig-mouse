@@ -27,9 +27,10 @@
 
 ## 手机端（安卓）
 
-把手机屏幕变成电脑的触控板和键盘，UI 支持中英文切换。
+把安卓设备变成电脑的触控板和键盘，也能作为被控屏加入电脑矩阵；手机、平板通用，UI 支持中英文切换。
 
-- **触控板**：单指移动，点按=左键，双指点按=右键，三指点按=中键，双指滚动，长按拖拽；带触摸涟漪反馈
+- **双模式连接页**：「遥控电脑」选电脑、填安全码后进入触控台；「本机被控入矩阵」在后台直接加入电脑矩阵让电脑鼠标滑入本机，无需先进入触控台
+- **触控板**：大触控区单指移动，点按=左键，双指点按=右键，三指点按=中键，双指滚动，长按拖拽；矩阵布局默认收起可展开，断开有确认保护
 - **键盘**：手机打字（中文 / emoji 直输）进电脑焦点窗口并自动回车；剪切 / 复制 / 粘贴 / 全选 / 方向键快捷键；点「发送」默认等同电脑回车，可在电脑端关掉「手机上发送等同电脑发送」改为只输入不提交
 - **附件直传**：图片 / 视频 / 任意文件局域网传输，落盘 `下载\无界鼠标手机端\`；图片自动进电脑剪贴板并粘贴到焦点窗口
 - **多机矩阵**：手机同时连接矩阵内全部电脑，跟随 PC 屏幕边缘切换，也可点 chips 手动切换目标
@@ -38,7 +39,9 @@
 
 | 中文界面 | English UI |
 | --- | --- |
-| <img src="docs/mobile-touchpad-zh.png" width="270"> | <img src="docs/mobile-touchpad-en.png" width="270"> |
+| 连接页 · 遥控电脑<br><img src="docs/mobile-connect-zh.png" width="270"> | Remote connection<br><img src="docs/mobile-connect-en.png" width="270"> |
+| 本机被控入矩阵<br><img src="docs/mobile-node-zh.png" width="270"> | Join matrix as a controlled device<br><img src="docs/mobile-node-en.png" width="270"> |
+| 触控台<br><img src="docs/mobile-touchpad-zh.png" width="270"> | Touchpad<br><img src="docs/mobile-touchpad-en.png" width="270"> |
 
 详见 [mobile/README.zh-CN.md](mobile/README.zh-CN.md)（[English](mobile/README.md)）。
 

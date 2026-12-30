@@ -25,9 +25,10 @@ Website: <https://ligdesign.win/mouse>
 
 ## Mobile App (Android)
 
-Use your phone as a touchpad & keyboard for any PC in the matrix:
+Use your Android phone or tablet as a touchpad & keyboard for any PC in the matrix, or join the PC matrix itself as a controlled screen:
 
-- **Touchpad**: one-finger move, tap = left click, two-finger tap = right click, three-finger tap = middle click, two-finger scroll, long-press drag
+- **Two-mode connection screen**: Control PC pairs and opens the touchpad; Join Matrix runs in the background so the PC cursor can slide straight into this device — no touchpad session required
+- **Touchpad**: spacious surface with matrix layout collapsed by default (expandable), one-finger move, tap = left click, two-finger tap = right click, three-finger tap = middle click, two-finger scroll, long-press drag; disconnect confirmation protects the session
 - **Keyboard**: type on your phone (Chinese/emoji included) — text lands in the PC's focused window with auto-Enter; quick keys for Cut/Copy/Paste/Select-all/Esc/Del/arrows; tapping Send acts like Enter on the PC by default — turn off "Phone Send acts like PC Send" on the PC to only type without submitting
 - **Attachments**: pick images/videos/any file — transferred over LAN, saved to the PC's `Downloads\无界鼠标手机端\`, images land in the PC clipboard and are pasted into the focused window automatically
 - **Multi-machine matrix**: the phone connects to every PC in the list simultaneously; screen-edge switching follows the PC, with manual chips to switch targets
@@ -37,7 +38,9 @@ Use your phone as a touchpad & keyboard for any PC in the matrix:
 
 | 中文 UI | English UI |
 | --- | --- |
-| <img src="docs/mobile-touchpad-zh.png" width="270"> | <img src="docs/mobile-touchpad-en.png" width="270"> |
+| 遥控连接页<br><img src="docs/mobile-connect-zh.png" width="270"> | Remote connection<br><img src="docs/mobile-connect-en.png" width="270"> |
+| 本机被控入矩阵<br><img src="docs/mobile-node-zh.png" width="270"> | Join matrix as a controlled device<br><img src="docs/mobile-node-en.png" width="270"> |
+| 触控台<br><img src="docs/mobile-touchpad-zh.png" width="270"> | Touchpad<br><img src="docs/mobile-touchpad-en.png" width="270"> |
 
 Build & details: [mobile/README.md](mobile/README.md) · 中文说明: [mobile/README.zh-CN.md](mobile/README.zh-CN.md)
 
