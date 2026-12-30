@@ -68,9 +68,12 @@ internal static class Event
             Common.PaintCount = 0;
 
             // Check if easy mouse setting is enabled.
+            // 被控节点手机自带悬浮光标与屏幕边缘判定，并通过 NextMachine 请求切走：
+            // PC 不再用本机虚拟光标的坐标去判边缘，避免两套边缘判定互相抢切机。
+            bool isNodePhoneTarget = MachineStuff.IsNodePhoneTarget(MachineStuff.desMachineID);
             bool isEasyMouseEnabled = IsSwitchingByMouseEnabled();
 
-            if (isEasyMouseEnabled && Common.Sk != null && (Common.DesMachineID == Common.MachineID || !Setting.Values.MoveMouseRelatively) && e.dwFlags == WM.WM_MOUSEMOVE)
+            if (isEasyMouseEnabled && !isNodePhoneTarget && Common.Sk != null && (Common.DesMachineID == Common.MachineID || !Setting.Values.MoveMouseRelatively) && e.dwFlags == WM.WM_MOUSEMOVE)
             {
                 Point p = MachineStuff.MoveToMyNeighbourIfNeeded(e.X, e.Y, MachineStuff.desMachineID);
 
@@ -101,8 +104,9 @@ internal static class Event
                 MousePackage.Md.dwFlags = e.dwFlags;
                 MousePackage.Md.WheelDelta = e.WheelDelta;
 
-                // Relative move
-                if (Setting.Values.MoveMouseRelatively && Math.Abs(dx) >= MOVE_MOUSE_RELATIVE && Math.Abs(dy) >= MOVE_MOUSE_RELATIVE)
+                // 对节点手机始终发相对位移：绝对坐标是电脑主屏归一比例，映射到手机屏会横纵拉伸变形，
+                // 而且切过去那几帧 SwitchLocation 还在把光标放在边缘，手机一上来就贴边触发回弹。
+                if ((Setting.Values.MoveMouseRelatively || isNodePhoneTarget) && Math.Abs(dx) >= MOVE_MOUSE_RELATIVE && Math.Abs(dy) >= MOVE_MOUSE_RELATIVE)
                 {
                     MousePackage.Md.X = dx;
                     MousePackage.Md.Y = dy;

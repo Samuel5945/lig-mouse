@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,11 +74,7 @@ fun PhoneNodeCard(modifier: Modifier = Modifier) {
         }
     }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF171E30),
-        modifier = modifier.fillMaxWidth(),
-    ) {
+    MwbCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -93,12 +87,12 @@ fun PhoneNodeCard(modifier: Modifier = Modifier) {
                         t("手机作为被控屏加入矩阵", "Phone as a screen in matrix"),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFDCE3F2),
+                        color = MwbColors.TextPrimary,
                     )
                     Text(
                         t("电脑鼠标滑进手机，直接点击、拖动、打字", "PC mouse moves into phone to click, drag & type"),
                         fontSize = 12.sp,
-                        color = Color(0xFF8A93A8),
+                        color = MwbColors.TextSecondary,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -106,12 +100,7 @@ fun PhoneNodeCard(modifier: Modifier = Modifier) {
                 Switch(
                     checked = hub.enabled,
                     onCheckedChange = { hub.setEnabled(context, it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFFFF9800),
-                        uncheckedThumbColor = Color(0xFF8A93A8),
-                        uncheckedTrackColor = Color(0xFF2A344E),
-                    ),
+                    colors = mwbSwitchColors(),
                 )
             }
 
@@ -133,109 +122,115 @@ private fun PhoneNodeCardBody() {
         }
     }
 
-    // 必须有自己的根 Column：连接页父容器碰巧是 Column，而 AlertDialog 的 text slot
-    // 会把多个根节点堆叠，导致权限、矩阵和说明文字互相覆盖。
+    // 必须有自己的根 Column：AlertDialog 的 text slot 会把多个根节点堆叠，导致内容互相覆盖。
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        PermissionPill(
-            ok = hub.a11yReady,
-            label = if (hub.a11yReady) t("无障碍已开启", "Accessibility on") else t("开启无障碍服务", "Enable Accessibility"),
-            modifier = Modifier.weight(1f),
-            onClick = { openAccessibilitySettings(context) },
-        )
-        PermissionPill(
-            ok = hub.overlayReady,
-            label = if (hub.overlayReady) t("悬浮窗已开启", "Overlay on") else t("开启悬浮窗权限", "Enable Overlay"),
-            modifier = Modifier.weight(1f),
-            onClick = { openOverlaySettings(context) },
-        )
-    }
-
-    if (!hub.a11yReady || !hub.overlayReady) {
-        Text(
-            t("需要开启上面两项权限（在系统设置里找到「无界鼠标」打开），免 root。", "Enable the two permissions above for 无界鼠标 in system settings. No root needed."),
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = Color(0xFFFFB74D),
-        )
-    }
-
-    if (hub.enabled) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t("鼠标灵敏度", "Pointer sensitivity"), fontSize = 12.sp, color = Color(0xFFDCE3F2), modifier = Modifier.weight(1f))
-                Text("${(hub.sensitivity * 100).toInt()}%", fontSize = 12.sp, color = Color(0xFFFFB74D))
-            }
-            Slider(
-                value = hub.sensitivity,
-                onValueChange = { hub.updateSensitivity(it) },
-                valueRange = 0.4f..2.5f,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFFFF9800),
-                    activeTrackColor = Color(0xFFFF9800),
-                ),
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            PermissionPill(
+                ok = hub.a11yReady,
+                label = if (hub.a11yReady) t("无障碍已开启", "Accessibility on") else t("开启无障碍服务", "Enable Accessibility"),
+                modifier = Modifier.weight(1f),
+                onClick = { openAccessibilitySettings(context) },
+            )
+            PermissionPill(
+                ok = hub.overlayReady,
+                label = if (hub.overlayReady) t("悬浮窗已开启", "Overlay on") else t("开启悬浮窗权限", "Enable Overlay"),
+                modifier = Modifier.weight(1f),
+                onClick = { openOverlaySettings(context) },
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(if (hub.isActive) Color(0xFFFF9800) else if (MwbMatrixHub.anyWorking) Color(0xFF66BB6A) else Color(0xFFFFB74D), CircleShape),
-            )
-            Spacer(modifier = Modifier.width(7.dp))
+        if (!hub.a11yReady || !hub.overlayReady) {
             Text(
-                if (hub.isActive) {
-                    t("电脑光标正在本机 · 把光标滑到屏幕边缘即可切回电脑", "PC cursor is on this phone · push to edge to return")
-                } else if (!MwbMatrixHub.anyWorking) {
-                    t("节点模式已开 · 正在恢复电脑矩阵连接…", "Node mode on · restoring PC matrix…")
-                } else {
-                    t("节点模式已开 · 把电脑鼠标推向本机方向的屏幕边缘即可进入", "Node mode on · push PC mouse to this edge to enter")
-                },
+                t("需要开启上面两项权限（在系统设置里找到「无界鼠标」打开），免 root。", "Enable the two permissions above for 无界鼠标 in system settings. No root needed."),
                 fontSize = 11.sp,
-                color = if (hub.isActive) Color(0xFFFFB74D) else Color(0xFFDCE3F2),
+                lineHeight = 16.sp,
+                color = MwbColors.Warning,
             )
         }
 
-        if (hub.matrixText.isNotBlank()) {
-            Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF121726), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(t("电脑矩阵布局（[本机] 为当前手机槽位）", "PC matrix ([Phone] = this phone)"), fontSize = 10.sp, color = Color(0xFF6F7A92))
-                    Text(
-                        hub.matrixText.replace("[本机]", t("[本机]", "[Phone]")),
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = Color(0xFFDCE3F2),
-                    )
+        if (hub.enabled) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(t("鼠标灵敏度", "Pointer sensitivity"), fontSize = 12.sp, color = MwbColors.TextPrimary, modifier = Modifier.weight(1f))
+                    Text("${(hub.sensitivity * 100).toInt()}%", fontSize = 12.sp, color = MwbColors.AccentSoft)
+                }
+                Slider(
+                    value = hub.sensitivity,
+                    onValueChange = { hub.updateSensitivity(it) },
+                    valueRange = 0.4f..2.5f,
+                    colors = mwbSliderColors(),
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(
+                            when {
+                                hub.isActive -> MwbColors.Accent
+                                MwbMatrixHub.anyWorking && hub.a11yReady && hub.overlayReady -> MwbColors.Success
+                                else -> MwbColors.Warning
+                            },
+                            CircleShape,
+                        ),
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    if (hub.isActive) {
+                        t("电脑光标正在本机 · 把光标滑到屏幕边缘即可切回电脑", "PC cursor is on this phone · push to edge to return")
+                    } else if (!MwbMatrixHub.anyWorking) {
+                        t("节点模式已开 · 正在恢复电脑矩阵连接…", "Node mode on · restoring PC matrix…")
+                    } else {
+                        t("节点模式已开 · 把电脑鼠标推向本机方向的屏幕边缘即可进入", "Node mode on · push PC mouse to this edge to enter")
+                    },
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = if (hub.isActive) MwbColors.AccentSoft else MwbColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (hub.matrixSlots.any { !it.isNullOrBlank() }) {
+                Surface(shape = RoundedCornerShape(MwbRadius.Control), color = MwbColors.SurfaceDeep, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(t("电脑矩阵位置", "Position in PC matrix"), fontSize = 10.sp, color = MwbColors.TextMuted)
+                        MatrixLayoutGrid(
+                            slots = hub.matrixSlots,
+                            oneRow = hub.matrixOneRow,
+                            currentTargetId = 0,
+                            machineIdForName = { name -> MwbMatrixHub.matrix?.machineIdForPeerName(name) ?: 0 },
+                            compact = true,
+                        )
+                    }
                 }
             }
-        }
 
-        if (hub.statusText.isNotBlank() && !hub.statusText.startsWith("鼠标已在本机")) {
-            Text(hub.statusText, fontSize = 11.sp, color = Color(0xFFFFB74D))
-        }
+            if (hub.statusText.isNotBlank() && !hub.statusText.startsWith("鼠标已在本机")) {
+                Text(hub.statusText, fontSize = 11.sp, lineHeight = 16.sp, color = MwbColors.Warning)
+            }
 
-        Text(
-            t(
-                "· 占矩阵 1 个槽位（上限 4 台）；若 4 槽已满，请先在电脑端矩阵布局里腾出位置\n· 右键 = 长按菜单，中键 = 最近任务，滚轮 = 上下滑动\n· Esc = 返回，方向键/回车/Ctrl+C/V 直接作用于手机输入框",
-                "· Uses 1 matrix slot (max 4). Free a slot on PC layout if full.\n· Right-click = long press, middle-click = Recents, wheel = scroll\n· Esc = Back, arrows/Enter/Ctrl+C/V work in phone text fields",
-            ),
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = Color(0xFF6F7A92),
-        )
-    }
+            Text(
+                t(
+                    "· 占矩阵 1 个槽位（上限 4 台）；若 4 槽已满，请先在电脑端矩阵布局里腾出位置\n· 右键 = 长按菜单，中键 = 最近任务，滚轮 = 上下滑动\n· Esc = 返回，方向键/回车/Ctrl+C/V 直接作用于手机输入框",
+                    "· Uses 1 matrix slot (max 4). Free a slot on PC layout if full.\n· Right-click = long press, middle-click = Recents, wheel = scroll\n· Esc = Back, arrows/Enter/Ctrl+C/V work in phone text fields",
+                ),
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                color = MwbColors.TextSecondary,
+            )
+        }
     }
 }
 
 @Composable
 private fun PermissionPill(ok: Boolean, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF121726),
+        shape = RoundedCornerShape(MwbRadius.Control),
+        color = MwbColors.SurfaceDeep,
         modifier = modifier.clickable { onClick() },
     ) {
         Row(
@@ -245,13 +240,13 @@ private fun PermissionPill(ok: Boolean, label: String, modifier: Modifier = Modi
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .background(if (ok) Color(0xFF66BB6A) else Color(0xFFFFB74D), CircleShape),
+                    .background(if (ok) MwbColors.Success else MwbColors.Warning, CircleShape),
             )
             Spacer(modifier = Modifier.width(7.dp))
             Text(
                 label,
                 fontSize = 12.sp,
-                color = if (ok) Color(0xFFDCE3F2) else Color(0xFFFFB74D),
+                color = if (ok) MwbColors.TextPrimary else MwbColors.Warning,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -259,7 +254,43 @@ private fun PermissionPill(ok: Boolean, label: String, modifier: Modifier = Modi
     }
 }
 
-/** 触控板页的精简节点状态条：平时只占一行，点「设置」才弹出完整卡片；点「关闭」立即退回手机遥控模式。 */
+/** 节点被控设置弹窗：触控板主页与精简条共用，避免各写一份样式。 */
+@Composable
+fun PhoneNodeSettingsDialog(onDismiss: () -> Unit) {
+    val hub = PhoneNodeHub
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        hub.refreshPermissions()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(t("完成", "Done"), color = MwbColors.Accent) }
+        },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t("手机加入矩阵被控", "Matrix node mode"), modifier = Modifier.weight(1f), fontSize = 16.sp, color = MwbColors.TextPrimary)
+                Switch(
+                    checked = hub.enabled,
+                    onCheckedChange = { hub.setEnabled(context, it) },
+                    colors = mwbSwitchColors(),
+                )
+            }
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                PhoneNodeCardBody()
+            }
+        },
+        containerColor = MwbColors.Surface,
+        titleContentColor = MwbColors.TextPrimary,
+        textContentColor = MwbColors.TextPrimary,
+    )
+}
+
+/** 精简节点状态条：状态摘要 + 设置/关闭，触控区域 ≥ 40dp。 */
 @Composable
 fun PhoneNodeCompactBar(modifier: Modifier = Modifier) {
     val hub = PhoneNodeHub
@@ -276,101 +307,62 @@ fun PhoneNodeCompactBar(modifier: Modifier = Modifier) {
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF171E30),
+        shape = RoundedCornerShape(MwbRadius.Control),
+        color = MwbColors.Surface,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(
+                        when {
+                            hub.isActive -> MwbColors.Accent
+                            hub.a11yReady && hub.overlayReady && MwbMatrixHub.anyWorking -> MwbColors.Success
+                            else -> MwbColors.Warning
+                        },
+                        CircleShape,
+                    ),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                when {
+                    hub.isActive -> t("电脑光标在本机 · 滑边缘切回", "PC cursor here · edge to exit")
+                    !hub.a11yReady || !hub.overlayReady -> t("被控待授权 · 点设置开启", "Permissions needed")
+                    !MwbMatrixHub.anyWorking -> t("被控节点重连中…", "Restoring node link…")
+                    else -> t("矩阵被控已就绪", "Matrix node ready")
+                },
+                fontSize = 12.sp,
+                color = MwbColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clickable { showSettings = true }
+                    .padding(horizontal = 10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(
-                            when {
-                                hub.isActive -> Color(0xFFFF9800)
-                                hub.a11yReady && hub.overlayReady && MwbMatrixHub.anyWorking -> Color(0xFF66BB6A)
-                                else -> Color(0xFFFFB74D)
-                            },
-                            CircleShape,
-                        ),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    when {
-                        hub.isActive -> t("电脑光标正在本机 · 滑出屏幕边缘切回电脑", "PC cursor on this phone · push to edge to exit")
-                        !hub.a11yReady || !hub.overlayReady -> t("节点模式待授权 · 点「设置」开启权限", "Permissions needed · tap Setup")
-                        !MwbMatrixHub.anyWorking -> t("节点模式已开 · 正在恢复电脑矩阵连接…", "Node mode on · restoring PC matrix…")
-                        else -> t("手机矩阵被控已开 · 电脑鼠标滑边缘进手机", "Matrix node mode on · PC mouse can enter")
-                    },
-                    fontSize = 12.sp,
-                    color = Color(0xFFDCE3F2),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    t("设置", "Setup"),
-                    fontSize = 12.sp,
-                    color = Color(0xFFFFB74D),
-                    modifier = Modifier
-                        .clickable { showSettings = true }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-                Text(
-                    t("关闭", "Off"),
-                    fontSize = 12.sp,
-                    color = Color(0xFF8A93A8),
-                    modifier = Modifier
-                        .clickable { hub.setEnabled(context, false) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+                Text(t("设置", "Setup"), fontSize = 12.sp, color = MwbColors.Accent)
             }
-            if (hub.matrixText.isNotBlank()) {
-                Text(
-                    t("矩阵 ", "Layout ") + hub.matrixText.replace("\n", "  "),
-                    fontSize = 10.sp,
-                    color = Color(0xFF8A93A8),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 28.dp, end = 12.dp, bottom = 7.dp),
-                )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clickable { hub.setEnabled(context, false) }
+                    .padding(horizontal = 10.dp),
+            ) {
+                Text(t("关闭", "Off"), fontSize = 12.sp, color = MwbColors.TextSecondary)
             }
         }
     }
 
     if (showSettings) {
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            confirmButton = {
-                TextButton(onClick = { showSettings = false }) { Text(t("完成", "Done")) }
-            },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t("手机加入矩阵", "Matrix node mode"), modifier = Modifier.weight(1f), fontSize = 16.sp)
-                    Switch(
-                        checked = hub.enabled,
-                        onCheckedChange = { hub.setEnabled(context, it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFFFF9800),
-                            uncheckedThumbColor = Color(0xFF8A93A8),
-                            uncheckedTrackColor = Color(0xFF2A344E),
-                        ),
-                    )
-                }
-            },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    PhoneNodeCardBody()
-                }
-            },
-            containerColor = Color(0xFF1B2336),
-            titleContentColor = Color(0xFFDCE3F2),
-            textContentColor = Color(0xFFDCE3F2),
-        )
+        PhoneNodeSettingsDialog(onDismiss = { showSettings = false })
     }
 }

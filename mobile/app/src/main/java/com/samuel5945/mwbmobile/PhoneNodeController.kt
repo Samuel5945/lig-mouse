@@ -91,7 +91,44 @@ object PhoneNodeController {
         mainHandler.post {
             PhoneNodeHub.isActive = false
             PhoneNodeHub.statusText = ""
+            PhoneNodeHub.controllerName = ""
         }
+    }
+
+    /**
+     * 用户在被控态主动「切回电脑」：向最近控制本机的电脑发送 NextMachine（目标=该机 ID、落点屏幕中心），
+     * 并立即收起本机悬浮光标与手势状态。返回 false 表示当前没有可回切的连接。
+     */
+    fun exitToController(): Boolean {
+        val conn = activeConn ?: return false
+        val destId = if (lastControllerId != 0) lastControllerId else conn.pcMachineId
+        if (destId == 0) return false
+        val destName = lastControllerName
+
+        synchronized(lock) {
+            active = false
+            activeVolatile = false
+            leftDown = false
+            shiftDown = false
+            ctrlDown = false
+            altDown = false
+            lastSwitchAt = System.currentTimeMillis()
+        }
+        overlay?.setPressed(false)
+        overlay?.hide()
+        PhoneNodeAccessibilityService.instance?.cancelAll()
+
+        conn.sendNextMachine(destId, 32768, 32768)
+        mainHandler.post {
+            PhoneNodeHub.isActive = false
+            PhoneNodeHub.controllerName = ""
+            PhoneNodeHub.statusText = if (destName.isNotBlank()) {
+                t("已切回 $destName", "Switched back to $destName")
+            } else {
+                t("已切回电脑", "Switched back to PC")
+            }
+        }
+        return true
     }
 
     fun onMachineSwitched(conn: MwbConnection) {
@@ -103,10 +140,9 @@ object PhoneNodeController {
                 return
             }
             val (w, h) = screenSize(app)
-            if (rawVx <= 0f || rawVx >= w || rawVy <= 0f || rawVy >= h) {
-                rawVx = w * 0.5f
-                rawVy = h * 0.5f
-            }
+            // 每次进入本机都落到屏幕中心：上一次若停在边缘附近，沿用旧坐标容易刚进入又触发回切
+            rawVx = w * 0.5f
+            rawVy = h * 0.5f
             active = true
             activeVolatile = true
             activatedAt = System.currentTimeMillis()
@@ -120,6 +156,7 @@ object PhoneNodeController {
             overlay?.show(vx, vy)
             mainHandler.post {
                 PhoneNodeHub.isActive = true
+                PhoneNodeHub.controllerName = lastControllerName
                 PhoneNodeHub.statusText = "鼠标已在本机：滑到屏幕边缘可切回电脑"
             }
         }
@@ -294,6 +331,7 @@ object PhoneNodeController {
                 switchConn.sendNextMachine(switchDest, switchX, switchY)
                 mainHandler.post {
                     PhoneNodeHub.isActive = false
+                    PhoneNodeHub.controllerName = ""
                     PhoneNodeHub.statusText = "已切到 ${switchName}"
                 }
                 return
@@ -305,9 +343,11 @@ object PhoneNodeController {
         }
 
         if (becameActive || doLDown) {
+            val controllerLabel = synchronized(lock) { lastControllerName }
             mainHandler.post {
                 PhoneNodeHub.isActive = activeVolatile
-                if (PhoneNodeHub.statusText.startsWith("需要")) {
+                if (activeVolatile) PhoneNodeHub.controllerName = controllerLabel
+                if (activeVolatile && (PhoneNodeHub.statusText.startsWith("需要") || becameActive)) {
                     PhoneNodeHub.statusText = "鼠标已在本机：滑到屏幕边缘可切回电脑"
                 }
             }
@@ -349,7 +389,11 @@ object PhoneNodeController {
                 rawVy = h * 0.5f
             }
             overlay?.show(rawVx, rawVy)
-            mainHandler.post { PhoneNodeHub.isActive = true }
+            val controllerLabel = lastControllerName
+            mainHandler.post {
+                PhoneNodeHub.isActive = true
+                PhoneNodeHub.controllerName = controllerLabel
+            }
         }
     }
 

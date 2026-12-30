@@ -1,5 +1,6 @@
 package com.samuel5945.mwbmobile
 
+import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -13,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,24 +25,28 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
@@ -48,11 +54,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.TextButton
 import java.io.IOException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,12 +77,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -101,8 +108,8 @@ class MainActivity : ComponentActivity() {
         insetsController.isAppearanceLightStatusBars = false      // 深色背景 → 白色状态栏图标
         insetsController.isAppearanceLightNavigationBars = false
         setContent {
-            MaterialTheme(darkColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(colorScheme = MwbColorScheme) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MwbColors.Bg) {
                     AppRoot()
                 }
             }
@@ -263,6 +270,19 @@ fun AppRoot() {
 // ------------------------------------------------------------------
 
 @Composable
+private fun mwbOutlinedFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = MwbColors.TextPrimary,
+    unfocusedTextColor = MwbColors.TextPrimary,
+    focusedContainerColor = MwbColors.SurfaceDeep,
+    unfocusedContainerColor = MwbColors.SurfaceDeep,
+    focusedBorderColor = MwbColors.Accent,
+    unfocusedBorderColor = MwbColors.BorderStrong,
+    focusedLabelColor = MwbColors.AccentSoft,
+    unfocusedLabelColor = MwbColors.TextSecondary,
+    cursorColor = MwbColors.Accent,
+)
+
+@Composable
 fun ConnectScreen(
     prefs: android.content.SharedPreferences,
     states: Map<String, Triple<String, MwbConnection.State, String?>>,
@@ -294,10 +314,10 @@ fun ConnectScreen(
 
     // 电脑列表圆点跟随真实连接状态（灰=未连接、橙=连接中、绿=已连接、红=安全码不匹配）
     fun pcDotColor(pc: PcConfig): Color = when (states["${pc.ip}:${pc.port}"]?.second) {
-        MwbConnection.State.CONNECTED -> Color(0xFF66BB6A)
-        MwbConnection.State.CONNECTING, MwbConnection.State.HANDSHAKING -> Color(0xFFFFB74D)
-        MwbConnection.State.AUTH_FAILED -> Color(0xFFEF5350)
-        else -> Color(0xFF78819A)
+        MwbConnection.State.CONNECTED -> MwbColors.Success
+        MwbConnection.State.CONNECTING, MwbConnection.State.HANDSHAKING -> MwbColors.Warning
+        MwbConnection.State.AUTH_FAILED -> MwbColors.Danger
+        else -> MwbColors.TextMuted
     }
 
     // 同网段自动发现
@@ -364,7 +384,7 @@ fun ConnectScreen(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(t("无界鼠标", "Boundless Mouse"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDCE3F2))
+                Text(t("无界鼠标", "Boundless Mouse"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MwbColors.TextPrimary)
             }
             Text(
                 if (I18n.isEn()) "中文" else "EN",
@@ -379,7 +399,7 @@ fun ConnectScreen(
         }
 
         // 主卡片：目标电脑 + 一键连接
-        Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF171E30), modifier = Modifier.fillMaxWidth()) {
+        MwbCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -387,12 +407,12 @@ fun ConnectScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t("目标电脑", "Target PC"), fontSize = 12.sp, color = Color(0xFF6F7A92))
+                    Text(t("目标电脑", "Target PC"), fontSize = 12.sp, color = MwbColors.TextSecondary)
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
                         if (discovering) t("搜索中…", "Searching…") else t("自动发现", "Discover"),
                         fontSize = 12.sp,
-                        color = if (discovering) Color(0xFF6F7A92) else MaterialTheme.colorScheme.primary,
+                        color = if (discovering) MwbColors.TextSecondary else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable(enabled = !discovering) { startDiscovery() },
                     )
                     Spacer(modifier = Modifier.width(14.dp))
@@ -405,7 +425,7 @@ fun ConnectScreen(
                 }
                 // 已保存的 PC 列表
                 if (pcs.isEmpty()) {
-                    Text(t("尚未添加电脑：点「自动发现」，或在下方配置里手动添加", "No PCs yet: tap Discover, or add one below"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("尚未添加电脑：点「自动发现」，或在下方配置里手动添加", "No PCs yet: tap Discover, or add one below"), fontSize = 12.sp, color = MwbColors.TextSecondary)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         pcs.forEach { pc ->
@@ -417,8 +437,8 @@ fun ConnectScreen(
                                 )
                                 Spacer(modifier = Modifier.width(9.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(pc.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDCE3F2))
-                                    Text("${pc.ip}:${pc.port}", fontSize = 11.sp, color = Color(0xFF8A93A8))
+                                    Text(pc.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MwbColors.TextPrimary)
+                                    Text("${pc.ip}:${pc.port}", fontSize = 11.sp, color = MwbColors.TextSecondary)
                                 }
                                 Text(
                                     t("移除", "Remove"),
@@ -430,11 +450,11 @@ fun ConnectScreen(
                         }
                     }
                 }
-                Text(t("设备名：$name", "Device name: $name"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                Text(t("设备名：$name", "Device name: $name"), fontSize = 12.sp, color = MwbColors.TextSecondary)
 
                 // 发现结果（已保存的不再重复展示，列表就在上方）
                 if (discovering) {
-                    Text(t("正在搜索同网段电脑…", "Searching the LAN…"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("正在搜索同网段电脑…", "Searching the LAN…"), fontSize = 12.sp, color = MwbColors.TextSecondary)
                 } else {
                     val newFound = discovered.filter { d -> pcs.none { it.ip == d.ip && it.port == d.port } }
                     if (newFound.isNotEmpty()) {
@@ -453,12 +473,12 @@ fun ConnectScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(8.dp)
-                                            .background(Color(0xFF66BB6A), CircleShape),
+                                            .background(MwbColors.Success, CircleShape),
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(pc.name, fontSize = 14.sp, color = Color(0xFFDCE3F2))
-                                        Text("${pc.ip}:${pc.port}", fontSize = 11.sp, color = Color(0xFF8A93A8))
+                                        Text(pc.name, fontSize = 14.sp, color = MwbColors.TextPrimary)
+                                        Text("${pc.ip}:${pc.port}", fontSize = 11.sp, color = MwbColors.TextSecondary)
                                     }
                                     Text("添加 ＋", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                 }
@@ -472,7 +492,7 @@ fun ConnectScreen(
                                 t("发现的 ${discovered.size} 台电脑均已添加 ✓", "All ${discovered.size} discovered PCs added ✓")
                             },
                             fontSize = 12.sp,
-                            color = Color(0xFF8A93A8),
+                            color = MwbColors.TextSecondary,
                         )
                     }
                 }
@@ -485,6 +505,7 @@ fun ConnectScreen(
                         label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (from PC settings)")) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
+                        colors = mwbOutlinedFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -507,6 +528,7 @@ fun ConnectScreen(
                         .fillMaxWidth()
                         .height(52.dp),
                     shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MwbColors.Accent, contentColor = MwbColors.OnAccent),
                 ) {
                     Text(
                         when {
@@ -536,13 +558,13 @@ fun ConnectScreen(
             else -> t("未连接", "Not connected")
         }
         val (dotColor, textColor) = when {
-            states.any { it.value.second == MwbConnection.State.AUTH_FAILED } -> Color(0xFFEF5350) to Color(0xFFEF9A9A)
-            connected > 0 -> Color(0xFF66BB6A) to Color(0xFF9CCC9E)
-            else -> Color(0xFF78819A) to Color(0xFF8A93A8)
+            states.any { it.value.second == MwbConnection.State.AUTH_FAILED } -> MwbColors.Danger to MwbColors.DangerSoft
+            connected > 0 -> MwbColors.Success to MwbColors.SuccessSoft
+            else -> MwbColors.TextMuted to MwbColors.TextSecondary
         }
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF121726),
+            color = MwbColors.SurfaceDeep,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -569,7 +591,7 @@ fun ConnectScreen(
         // 配置编辑（折叠）
         AnimatedVisibility(visible = showConfig) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(t("手动添加电脑", "Add a PC manually"), fontSize = 12.sp, color = Color(0xFF6F7A92))
+                Text(t("手动添加电脑", "Add a PC manually"), fontSize = 12.sp, color = MwbColors.TextSecondary)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -579,6 +601,7 @@ fun ConnectScreen(
                         onValueChange = { manualIp = it },
                         label = { Text(t("电脑 IP", "PC IP")) },
                         singleLine = true,
+                        colors = mwbOutlinedFieldColors(),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -587,6 +610,7 @@ fun ConnectScreen(
                         label = { Text(t("端口", "Port")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
+                        colors = mwbOutlinedFieldColors(),
                         modifier = Modifier.weight(0.6f),
                     )
                     Button(
@@ -598,6 +622,7 @@ fun ConnectScreen(
                             manualPort = "15101"
                         },
                         enabled = manualIp.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = MwbColors.Accent, contentColor = MwbColors.OnAccent),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         Text(t("添加", "Add"))
@@ -611,6 +636,7 @@ fun ConnectScreen(
                         label = { Text(t("安全码（PC 设置页可复制，16 位）", "Security key (from PC settings)")) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
+                        colors = mwbOutlinedFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -619,6 +645,7 @@ fun ConnectScreen(
                     onValueChange = { name = it.filter { c -> c.code in 0x20..0x7E } },
                     label = { Text(t("设备名（ASCII，显示在电脑端）", "Device name (ASCII, shown on PC)")) },
                     singleLine = true,
+                    colors = mwbOutlinedFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -631,25 +658,27 @@ fun ConnectScreen(
         Text(
             if (showHelp) t("使用说明 ▴", "Guide ▴") else t("使用说明 ▾", "Guide ▾"),
             fontSize = 12.sp,
-            color = Color(0xFF6F7A92),
+            color = MwbColors.TextSecondary,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(interactionSource = isrc, indication = null) { showHelp = !showHelp },
+                .heightIn(min = 40.dp)
+                .clickable(interactionSource = isrc, indication = null) { showHelp = !showHelp }
+                .wrapContentHeight(Alignment.CenterVertically),
         )
         AnimatedVisibility(visible = showHelp) {
-            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF121726)) {
+            Surface(shape = RoundedCornerShape(14.dp), color = MwbColors.SurfaceDeep) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(t("· 单指移动 · 点按=左键", "· 1 finger: move · tap: left"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· 双指点按=右键 · 三指点按=中键", "· 2-finger tap: right · 3-finger: middle"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· 双指滑动=滚轮 · 长按拖拽", "· 2-finger slide: wheel · hold: drag"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· 输入框打字直达电脑，自动回车", "· Type below → lands on PC, auto Enter"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· PC 端需 v2026.11.22.8+", "· PC needs v2026.11.22.8+"), fontSize = 12.sp, color = Color(0xFF8A93A8))
-                    Text(t("· 指针找不到？快速左右甩动＝临时放大（PC 设置·指针页可开美化）", "· Lost the pointer? Quick shake = temporary zoom (styling in PC settings · Pointer)"), fontSize = 12.sp, color = Color(0xFF8A93A8))
+                    Text(t("· 单指移动 · 点按=左键", "· 1 finger: move · tap: left"), fontSize = 12.sp, color = MwbColors.TextSecondary)
+                    Text(t("· 双指点按=右键 · 三指点按=中键", "· 2-finger tap: right · 3-finger: middle"), fontSize = 12.sp, color = MwbColors.TextSecondary)
+                    Text(t("· 双指滑动=滚轮 · 长按拖拽", "· 2-finger slide: wheel · hold: drag"), fontSize = 12.sp, color = MwbColors.TextSecondary)
+                    Text(t("· 输入框打字直达电脑，自动回车", "· Type below → lands on PC, auto Enter"), fontSize = 12.sp, color = MwbColors.TextSecondary)
+                    Text(t("· PC 端需 v2026.11.22.8+", "· PC needs v2026.11.22.8+"), fontSize = 12.sp, color = MwbColors.TextSecondary)
+                    Text(t("· 指针找不到？快速左右甩动＝临时放大（PC 设置·指针页可开美化）", "· Lost the pointer? Quick shake = temporary zoom (styling in PC settings · Pointer)"), fontSize = 12.sp, color = MwbColors.TextSecondary)
                 }
             }
         }
@@ -657,7 +686,7 @@ fun ConnectScreen(
 }
 
 // ------------------------------------------------------------------
-// 触控板页
+// 触控板页：日常遥控态 + 本机被控态（两态主页）
 // ------------------------------------------------------------------
 
 @Composable
@@ -692,9 +721,6 @@ fun TouchpadScreen(
     }
     val decorView = (context as? android.app.Activity)?.window?.decorView
 
-    // 幽灵态自愈：WeType 等厂商输入法的「发送」键是自有按钮，按下后键盘自收但字段
-    // 焦点仍在，系统与输入法对「显示中」的认知失步，再点输入框不会重新弹起。
-    // 处理：字段已有焦点时，落点瞬间强制重绑 InputConnection（restartInput）并重新唤起。
     fun resummonIme() {
         if (fieldFocused) {
             decorView?.findFocus()?.let { imm?.restartInput(it) }
@@ -704,11 +730,8 @@ fun TouchpadScreen(
 
     // 附件直传：选完立即开始传输；传输期间打的文字会暂存，传完与电脑路径合成一条消息
     var attachProgress by remember { mutableStateOf<Pair<String, Float>?>(null) }
-    // 完成/失败提示：持久显示（带电脑保存路径），点一下才清掉
     var attachMessage by remember { mutableStateOf<String?>(null) }
-    // 传输期间按 ➤ 暂存的文字：传完随路径一起注入
     var committedText by remember { mutableStateOf<String?>(null) }
-    // 附件回调统一回主线程写 Compose 状态
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val isrc = remember { MutableInteractionSource() }
 
@@ -735,11 +758,10 @@ fun TouchpadScreen(
         val name = meta.first
         val sizeHint = maxOf(meta.second, 0L)
 
-        // 选完立即开始传输，不等发送。所有 Compose 状态写一律 post 回主线程
         attachProgress = name to 0f
         MwbFileSender.send(
             endpoint.first,
-            endpoint.second + 2, // 文件端口 = 主控端口 + 2（PC 端 PhoneFileServer）
+            endpoint.second + 2,
             name,
             {
                 val size = if (sizeHint > 0) sizeHint else
@@ -753,13 +775,11 @@ fun TouchpadScreen(
                     attachProgress = null
                     val committed = committedText
                     committedText = null
-                    // 传输期间又打的新文字一并带上
                     val extra = inputValue.text
                     if (extra.isNotEmpty()) inputValue = TextFieldValue("")
 
                     if (!ok) {
                         attachMessage = t("✗ $name：$msg", "✗ $name: $msg")
-                        // 传失败：文字兜底照发，不丢输入
                         val fallbackLines = listOfNotNull(committed, extra.takeIf { it.isNotBlank() })
                         fallbackLines.forEachIndexed { i2, line ->
                             if (i2 > 0) sender.shiftEnter()
@@ -769,7 +789,6 @@ fun TouchpadScreen(
                             sender.submitKey()
                         }
                     } else {
-                        // 小图：PC 端已粘贴本体（无路径）；大图（>8MB）与视频/文件：注入电脑路径
                         val isImg = isImageName(name)
                         val bigImage = isImg && sizeHint > IMAGE_CLIPBOARD_LIMIT
                         val msgLines = buildList {
@@ -798,7 +817,6 @@ fun TouchpadScreen(
         inputValue = TextFieldValue("")
 
         if (attachProgress != null) {
-            // 附件传输中：暂存文字，传完与电脑路径合并成一条消息
             committedText = (committedText?.plus("\n") ?: "") + text
             return
         }
@@ -807,225 +825,562 @@ fun TouchpadScreen(
         focusManager.clearFocus()
     }
 
+    val nodeHub = PhoneNodeHub
+    var showNodeSettings by remember { mutableStateOf(false) }
+    var showGestureHelp by remember { mutableStateOf(false) }
+    var remotePanelExpanded by remember { mutableStateOf(!nodeHub.isActive) }
+    LaunchedEffect(nodeHub.isActive) {
+        remotePanelExpanded = !nodeHub.isActive
+    }
+
+    // 电脑尚未下发矩阵包时，用已连接电脑标签兜底填充前几格，避免首屏一片空白
+    val effectiveSlots: List<String?> = if (nodeHub.matrixSlots.any { !it.isNullOrBlank() }) {
+        nodeHub.matrixSlots
+    } else {
+        List(4) { i -> machineChips.getOrNull(i)?.label }
+    }
+    val targetId = matrix?.currentTargetId ?: 0
+    val oneRow = if (nodeHub.matrixSlots.any { !it.isNullOrBlank() }) nodeHub.matrixOneRow else false
+    val currentTargetName = currentTarget?.takeIf { it.isNotEmpty() } ?: "…"
+    val remoteVisible = !nodeHub.isActive || remotePanelExpanded
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            // 状态栏/手势条/键盘 insets：沉浸式下由 insets 避让接管（decorFits 已关闭）
+            .background(MwbColors.Bg)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        // 顶栏
+        // 顶栏：连接状态 + 当前目标 + 断开
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(10.dp)
-                    .background(
-                        if (connectedCount > 0) Color(0xFF66BB6A) else Color(0xFFFFB74D),
-                        CircleShape,
-                    ),
+                    .size(9.dp)
+                    .background(if (connectedCount > 0) MwbColors.Success else MwbColors.Warning, CircleShape),
             )
             Spacer(modifier = Modifier.width(9.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    currentTarget?.takeIf { it.isNotEmpty() } ?: "…",
-                    fontSize = 14.sp,
-                    color = Color(0xFFDCE3F2),
+                    currentTargetName,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MwbColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (connectedCount > 0) t("正在控制 · $connectedCount/$totalCount", "Controlling · $connectedCount/$totalCount") else t("连接中…", "Connecting…"),
+                    when {
+                        nodeHub.isActive -> t("本机正被电脑光标控制", "This phone is controlled by PC cursor")
+                        connectedCount > 0 -> t("正在遥控 · $connectedCount 台在线", "Remote · $connectedCount online")
+                        else -> t("连接中…", "Connecting…")
+                    },
                     fontSize = 11.sp,
-                    color = if (connectedCount > 0) Color(0xFF66BB6A) else Color(0xFFFFB74D),
+                    color = if (nodeHub.isActive) MwbColors.AccentSoft else if (connectedCount > 0) MwbColors.SuccessSoft else MwbColors.Warning,
                 )
             }
-            OutlinedButton(onClick = onDisconnect) { Text(t("断开", "Disconnect")) }
+            OutlinedButton(
+                onClick = onDisconnect,
+                shape = RoundedCornerShape(MwbRadius.Control),
+                border = BorderStroke(1.dp, MwbColors.BorderStrong),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MwbColors.TextSecondary),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 36.dp),
+            ) {
+                Text(t("断开", "Disconnect"), fontSize = 12.sp)
+            }
         }
 
         detail?.let {
-            Text(it, fontSize = 12.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(horizontal = 16.dp))
+            Text(
+                it,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = MwbColors.Warning,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
         }
 
-        // 机器切换 chips（矩阵中有多台时显示）
-        if (machineChips.size > 1) {
-            LazyRow(
+        // 本机被控醒目横幅：日常被控态显示完整快捷面板，展开遥控触控板时保留精简版（始终可一键切回）
+        if (nodeHub.isActive) {
+            ActiveNodeBanner(
+                compact = remotePanelExpanded,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+        }
+
+        if (remoteVisible) {
+            // 矩阵缩略卡：点电脑格切遥控目标，点手机格进被控设置
+            MwbCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
-                items(machineChips.size) { i ->
-                    val chip = machineChips[i]
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (chip.isCurrent) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                        } else {
-                            Color(0xFF121726)
-                        },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("矩阵布局", "Matrix layout"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MwbColors.TextSecondary)
+                        Spacer(modifier = Modifier.weight(1f))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MwbColors.SurfaceVariant,
                             modifier = Modifier
-                                .clickable { onSwitchMachine(chip.machineId) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .heightIn(min = 30.dp)
+                                .clickable { showNodeSettings = true },
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        if (chip.isCurrent) MaterialTheme.colorScheme.primary else Color(0xFF78819A),
-                                        CircleShape,
-                                    ),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                chip.label,
-                                fontSize = 13.sp,
-                                color = if (chip.isCurrent) Color(0xFFDCE3F2) else Color(0xFF8A93A8),
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(
+                                            when {
+                                                nodeHub.isActive -> MwbColors.Accent
+                                                !nodeHub.enabled -> MwbColors.TextMuted
+                                                !nodeHub.a11yReady || !nodeHub.overlayReady -> MwbColors.Warning
+                                                else -> MwbColors.Success
+                                            },
+                                            CircleShape,
+                                        ),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(t("被控设置", "Node setup"), fontSize = 11.sp, color = MwbColors.TextSecondary)
+                            }
                         }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    MatrixLayoutGrid(
+                        slots = effectiveSlots,
+                        oneRow = oneRow,
+                        currentTargetId = targetId,
+                        machineIdForName = { name -> matrix?.machineIdForPeerName(name) ?: 0 },
+                        onSelectPc = { id -> onSwitchMachine(id) },
+                        onPhoneSlotClick = { showNodeSettings = true },
+                        compact = true,
+                    )
+                }
+            }
+
+            if (nodeHub.isActive) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        t("下方触控板遥控电脑目标（非本机）", "Touchpad below controls the PC target, not this phone"),
+                        fontSize = 10.sp,
+                        color = MwbColors.TextSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        t("收起触控板", "Hide touchpad"),
+                        fontSize = 11.sp,
+                        color = MwbColors.Accent,
+                        modifier = Modifier
+                            .clickable { remotePanelExpanded = false }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            // 触控区
+            TouchpadSurface(
+                sender = sender,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                onShowHelp = { showGestureHelp = true },
+            )
+
+            // 快捷键行
+            KeyToolbar(
+                sender = sender,
+                prefs = prefs,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+
+            attachProgress?.let { (name, frac) ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        t("发送 $name ·", "Sending $name ·") + " ${(frac * 100).roundToInt()}%",
+                        fontSize = 12.sp,
+                        color = MwbColors.TextSecondary,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { frac },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp),
+                        color = MwbColors.Accent,
+                        trackColor = MwbColors.Border,
+                    )
+                }
+            }
+            attachMessage?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(MwbRadius.Control),
+                    color = if (msg.startsWith("✓")) Color(0xFF12261A) else Color(0xFF2A1518),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .clickable(interactionSource = isrc, indication = null) { attachMessage = null },
+                ) {
+                    Text(
+                        msg,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = if (msg.startsWith("✓")) MwbColors.SuccessSoft else MwbColors.DangerSoft,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            // 一体化输入条：附件 + BasicTextField（无默认 280dp 最小宽度，占位符不再被挤断）+ 发送钮
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = MwbColors.SurfaceDeep,
+                border = BorderStroke(1.dp, MwbColors.Border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clickable(
+                        interactionSource = isrc,
+                        indication = null,
+                    ) { focusRequester.requestFocus(); resummonIme() },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    IconButton(onClick = { pickAttachment.launch("*/*") }) {
+                        Text("📎", fontSize = 18.sp)
+                    }
+                    BasicTextField(
+                        value = inputValue,
+                        onValueChange = { inputValue = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 6.dp, vertical = 10.dp)
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { fieldFocused = it.isFocused }
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    resummonIme()
+                                }
+                            },
+                        textStyle = TextStyle(color = MwbColors.TextPrimary, fontSize = 15.sp),
+                        singleLine = true,
+                        cursorBrush = SolidColor(MwbColors.Accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { sendNow() }),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (inputValue.text.isEmpty()) {
+                                    Text(
+                                        t("输入文字，回车发到电脑…", "Type for PC…"),
+                                        color = MwbColors.TextMuted,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .background(
+                                if (inputValue.text.isNotEmpty()) MwbColors.Accent else MwbColors.SurfaceVariant,
+                                CircleShape,
+                            )
+                            .clickable(enabled = inputValue.text.isNotEmpty()) { sendNow() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "➤",
+                            fontSize = 18.sp,
+                            color = if (inputValue.text.isNotEmpty()) MwbColors.OnAccent else MwbColors.TextMuted,
+                        )
                     }
                 }
             }
-        }
-
-        PhoneNodeCompactBar(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-
-        // 触控区
-        TouchpadSurface(
-            sender = sender,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-
-        // 快捷键行：可编辑、可拖动排序（顺序与隐藏项存在 prefs 中）
-        KeyToolbar(
-            sender = sender,
-            prefs = prefs,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-
-        // 附件传输进度/结果
-        attachProgress?.let { (name, frac) ->
-            Column(
+        } else {
+            // 本机被控态主面板：不占满屏触控板，聚焦本机状态、灵敏度与快捷操作
+            LocalControlledPanel(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    t("发送 $name ·", "Sending $name ·") + " ${(frac * 100).roundToInt()}%",
-                    fontSize = 12.sp,
-                    color = Color(0xFF8A93A8),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { frac },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp),
-                )
-            }
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                slots = effectiveSlots,
+                oneRow = oneRow,
+                onOpenNodeSettings = { showNodeSettings = true },
+                onExpandTouchpad = { remotePanelExpanded = true },
+            )
         }
-        // 发送结果（持久显示：选择器回来后也能看到路径，点一下清掉）
-        attachMessage?.let { msg ->
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (msg.startsWith("✓")) Color(0xFF12261A) else Color(0xFF2A1518),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
-                    .clickable(interactionSource = isrc, indication = null) { attachMessage = null },
-            ) {
-                Text(
-                    msg,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = if (msg.startsWith("✓")) Color(0xFF9CCC9E) else Color(0xFFEF9A9A),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
-        }
+    }
 
-        // 一体化输入条：📎 附件 + 输入框 + ➤ 圆形发送钮
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = Color(0xFF121726),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .clickable(
-                    interactionSource = isrc,
-                    indication = null,
-                ) { focusRequester.requestFocus(); resummonIme() },
-        ) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-            ) {
-                IconButton(onClick = { pickAttachment.launch("*/*") }) {
-                    Text("📎", fontSize = 20.sp)
-                }
-                TextField(
-                    value = inputValue,
-                    onValueChange = { inputValue = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { fieldFocused = it.isFocused }
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                // 落点即自愈：无论字段是否已有焦点，触摸瞬间先尝试恢复 IME
-                                awaitFirstDown(requireUnconsumed = false)
-                                resummonIme()
-                            }
-                        },
-                    placeholder = { Text(t("在此打字，发送到电脑…", "Type for the PC…"), color = Color(0xFF6F7A92), maxLines = 1) },
-                    shape = RoundedCornerShape(22.dp),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendNow() }),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        cursorColor = MaterialTheme.colorScheme.primary,
-                        focusedTextColor = Color(0xFFDCE3F2),
-                        unfocusedTextColor = Color(0xFFDCE3F2),
-                    ),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(
-                            if (inputValue.text.isNotEmpty()) MaterialTheme.colorScheme.primary else Color(0xFF2A3350),
-                            CircleShape,
-                        )
-                        .clickable(enabled = inputValue.text.isNotEmpty()) { sendNow() },
-                    contentAlignment = Alignment.Center,
-                ) {
+    if (showNodeSettings) {
+        PhoneNodeSettingsDialog(onDismiss = { showNodeSettings = false })
+    }
+    if (showGestureHelp) {
+        GestureHelpDialog(onDismiss = { showGestureHelp = false })
+    }
+}
+
+@Composable
+private fun ActiveNodeBanner(compact: Boolean, modifier: Modifier = Modifier) {
+    val hub = PhoneNodeHub
+    val notice = hub.statusText.takeIf {
+        it.isNotBlank() && !it.startsWith("鼠标已在本机") && !it.startsWith("已切")
+    }
+
+    MwbCard(
+        modifier = modifier.fillMaxWidth(),
+        color = MwbColors.Accent.copy(alpha = 0.14f),
+        borderColor = MwbColors.Accent,
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("电脑光标已进入本机", "PC cursor is on this phone"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MwbColors.TextPrimary)
+                        if (hub.controllerName.isNotBlank()) {
+                            Text(
+                                " · " + t("来自 ", "from ") + hub.controllerName,
+                                fontSize = 11.sp,
+                                color = MwbColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     Text(
-                        "➤",
-                        fontSize = 20.sp,
-                        color = if (inputValue.text.isNotEmpty()) Color(0xFF171E30) else Color(0xFF78819A),
+                        notice ?: t("滑出屏幕边缘即可切回电脑，也可点右侧按钮", "Push cursor past screen edge to return, or tap button"),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = MwbColors.TextSecondary,
+                        modifier = Modifier.padding(top = 3.dp),
                     )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(MwbRadius.Control),
+                    color = MwbColors.Accent,
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .clickable { PhoneNodeController.exitToController() },
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(t("切回电脑", "To PC"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MwbColors.OnAccent)
+                    }
+                }
+            }
+
+            if (!compact) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    LocalActionChip(t("← 返回", "← Back"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+                    LocalActionChip(t("⌂ 桌面", "⌂ Home"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
+                    LocalActionChip(t("▣ 任务", "▣ Tasks"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS) }
+                    LocalActionChip(t("≡ 通知", "≡ Alerts"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS) }
                 }
             }
         }
     }
+}
+
+private fun performPhoneGlobalAction(action: Int) {
+    PhoneNodeAccessibilityService.instance?.performGlobalAction(action)
+}
+
+@Composable
+private fun LocalActionChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(MwbRadius.Control),
+        color = MwbColors.SurfaceDeep,
+        border = BorderStroke(1.dp, MwbColors.BorderStrong),
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clickable { onClick() },
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
+            Text(label, fontSize = 12.sp, color = MwbColors.TextPrimary, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun LocalControlledPanel(
+    modifier: Modifier = Modifier,
+    slots: List<String?>,
+    oneRow: Boolean,
+    onOpenNodeSettings: () -> Unit,
+    onExpandTouchpad: () -> Unit,
+) {
+    val hub = PhoneNodeHub
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        MwbCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(t("本机被控面板", "Local control panel"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MwbColors.TextPrimary)
+                Text(
+                    t(
+                        "电脑鼠标正在操作这台手机：橘猫光标即电脑指针，可直接点击、拖动、打字。本页按钮直接作用于本机，不会抢电脑焦点。",
+                        "PC mouse is controlling this phone (cat cursor). Buttons here act locally on the phone.",
+                    ),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MwbColors.TextSecondary,
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    LocalBigAction(t("返回 Back", "Back"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+                    LocalBigAction(t("桌面 Home", "Home"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    LocalBigAction(t("最近任务", "Recents"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS) }
+                    LocalBigAction(t("通知栏", "Notifications"), Modifier.weight(1f)) { performPhoneGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS) }
+                }
+
+                // 灵敏度边用边调
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("电脑光标在本机的灵敏度", "Pointer sensitivity on this phone"), fontSize = 12.sp, color = MwbColors.TextPrimary, modifier = Modifier.weight(1f))
+                        Text("${(hub.sensitivity * 100).toInt()}%", fontSize = 12.sp, color = MwbColors.AccentSoft)
+                    }
+                    androidx.compose.material3.Slider(
+                        value = hub.sensitivity,
+                        onValueChange = { hub.updateSensitivity(it) },
+                        valueRange = 0.4f..2.5f,
+                        colors = mwbSliderColors(),
+                    )
+                }
+            }
+        }
+
+        MwbCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("在矩阵中的位置", "Position in matrix"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MwbColors.TextSecondary)
+                MatrixLayoutGrid(
+                    slots = slots,
+                    oneRow = oneRow,
+                    currentTargetId = 0,
+                    machineIdForName = { name -> MwbMatrixHub.matrix?.machineIdForPeerName(name) ?: 0 },
+                    onPhoneSlotClick = onOpenNodeSettings,
+                    compact = true,
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(MwbRadius.Control),
+            color = MwbColors.Surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable { onOpenNodeSettings() },
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    if (!hub.a11yReady || !hub.overlayReady) {
+                        t("权限待开启 · 被控设置与权限", "Permissions needed · Node settings")
+                    } else {
+                        t("被控权限与灵敏度设置", "Permissions & node settings")
+                    },
+                    fontSize = 13.sp,
+                    color = if (!hub.a11yReady || !hub.overlayReady) MwbColors.Warning else MwbColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("›", fontSize = 18.sp, color = MwbColors.TextMuted)
+            }
+        }
+
+        Button(
+            onClick = onExpandTouchpad,
+            shape = RoundedCornerShape(MwbRadius.Control),
+            colors = ButtonDefaults.buttonColors(containerColor = MwbColors.SurfaceVariant, contentColor = MwbColors.TextPrimary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+        ) {
+            Text(t("展开触控板（遥控其它电脑）", "Show touchpad (control PC)"), fontSize = 13.sp)
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun LocalBigAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(MwbRadius.Control),
+        color = MwbColors.SurfaceDeep,
+        border = BorderStroke(1.dp, MwbColors.BorderStrong),
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clickable { onClick() },
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MwbColors.TextPrimary, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun GestureHelpDialog(onDismiss: () -> Unit) {
+    val items = listOf(
+        t("单指移动", "1-finger move") to t("移动电脑光标", "Move PC cursor"),
+        t("单指点按", "Single tap") to t("左键点击", "Left click"),
+        t("双指点按", "2-finger tap") to t("右键点击", "Right click"),
+        t("三指点按", "3-finger tap") to t("中键点击", "Middle click"),
+        t("双指滑动", "2-finger slide") to t("滚动页面（自然滚动方向）", "Scroll (natural direction)"),
+        t("长按后拖动", "Hold & drag") to t("拖拽窗口 / 框选内容", "Drag window / select text"),
+        t("按住再落一指", "2nd finger while held") to t("长按中落第二指 = 右键点击", "Right-click during hold"),
+        t("快速左右甩动", "Quick L-R shake") to t("电脑指针临时放大（电脑端指针页开启）", "Temporarily zoom PC pointer (enable on PC)"),
+        t("快捷键长按", "Hold shortcut") to t("拖动调整按键顺序；右侧「⋯」增删按键", "Drag to reorder · 「⋯」 for full editor"),
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(t("知道了", "Got it"), color = MwbColors.Accent) }
+        },
+        title = { Text(t("触控手势说明", "Touchpad gestures"), fontSize = 16.sp, color = MwbColors.TextPrimary) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items.forEach { (k, v) ->
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text(k, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MwbColors.AccentSoft, modifier = Modifier.width(96.dp))
+                        Text(v, fontSize = 12.sp, lineHeight = 17.sp, color = MwbColors.TextPrimary, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        containerColor = MwbColors.Surface,
+        titleContentColor = MwbColors.TextPrimary,
+        textContentColor = MwbColors.TextPrimary,
+    )
 }
 
 // ------------------------------------------------------------------
@@ -1039,39 +1394,39 @@ private const val TWO_FINGER_TAP_MAX_MS = 600L
 private class GestureState {
     var downTime = 0L
     var downPos = Offset.Zero
-    // 离落点的距离（取过程最大值），不是逐帧位移的累加：手指落下/抬起时的抖动顶不过容差
     var moved = 0f
     var dragging = false
     var ended = false
     var multiTouch = false
-    // 本次手势已经发过点击（长按中落第二指的右键），抬起时不再补发
     var consumed = false
-    // 移动死区：没出容差之前位移先攒在这里（浮点），不发给电脑
     var streaming = false
     var resX = 0f
     var resY = 0f
 }
 
 @Composable
-fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
+fun TouchpadSurface(
+    sender: InputSender,
+    modifier: Modifier = Modifier,
+    onShowHelp: (() -> Unit)? = null,
+) {
     val handler = remember { Handler(Looper.getMainLooper()) }
     var touchPoint by remember { mutableStateOf<Offset?>(null) }
 
     Box(
         modifier = modifier
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF171D2E), Color(0xFF0F1420))),
-                RoundedCornerShape(20.dp),
+                Brush.verticalGradient(listOf(MwbColors.Surface, MwbColors.Bg)),
+                RoundedCornerShape(18.dp),
             )
-            .border(1.dp, Color(0xFF2A3350), RoundedCornerShape(20.dp))
+            .border(1.dp, MwbColors.Border, RoundedCornerShape(18.dp))
             .padding(4.dp),
     ) {
-        // 手势层（接收触摸）
+        // 手势层（接收触摸）——手势判定逻辑与原版保持一致
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(sender) {
-                    // 容差是已按屏幕密度换算的像素值（默认 8dp）；长按阈值默认 400ms，是点按与拖拽的唯一分界
                     val slop = viewConfiguration.touchSlop
                     val longPressMs = viewConfiguration.longPressTimeoutMillis
 
@@ -1085,7 +1440,6 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                         var scrollAccY = 0f
                         var lastCentroid: Offset? = null
 
-                        // 把攒下的位移取整发出，小数留给下一帧：慢速拖动不会因逐帧取整被吃掉
                         fun sendPending() {
                             val mx = st.resX.roundToInt()
                             val my = st.resY.roundToInt()
@@ -1097,7 +1451,7 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                         val longPressCheck = Runnable {
                             if (!st.ended && !st.dragging && !st.multiTouch && st.moved <= slop) {
                                 st.dragging = true
-                                sendPending() // 容差内的位移在按下前补上，指针跟上手指
+                                sendPending()
                                 sender.flushMoves()
                                 sender.leftDown()
                             }
@@ -1121,8 +1475,6 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                         st.consumed -> Unit
                                         st.multiTouch && maxPointers >= 3 && st.moved <= slop -> sender.middleClick()
                                         st.multiTouch && maxPointers == 2 && st.moved <= slop && duration < TWO_FINGER_TAP_MAX_MS -> sender.rightClick()
-                                        // 单指没拖拽、没出容差就是点按。按得久的由长按分支转成拖拽，
-                                        // 这里不再卡时长，点按与长按之间不留「既不点也不拖」的空档
                                         !st.multiTouch && maxPointers == 1 && st.moved <= slop -> sender.leftClick()
                                     }
                                     return@awaitEachGesture
@@ -1133,7 +1485,6 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                         st.multiTouch = true
                                         handler.removeCallbacks(longPressCheck)
                                         if (st.dragging) {
-                                            // 按压点按（真实触控板标准手势）：长按中落下第二指 = 右键
                                             sender.leftUp()
                                             st.dragging = false
                                             sender.rightClick()
@@ -1148,18 +1499,14 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                     touchPoint = centroid
                                     val ddx = centroid.x - last.x
                                     val ddy = centroid.y - last.y
-                                    if (ddx * ddx + ddy * ddy > 9f) st.moved += 3f // 微动不算，多指位移计入
+                                    if (ddx * ddx + ddy * ddy > 9f) st.moved += 3f
                                     scrollAccX += ddx
                                     scrollAccY += ddy
-                                    // 自然滚动（内容跟手指走），与 Windows 精密触控板
-                                    // ScrollDirection=0「向下移动时向下滚动」一致：
-                                    // 手指下移 → 内容下移 → 纵向滚轮取正；手指右移 → 内容右移 → 横向取负。
-                                    // 之前两轴都按传统滚轮方向发，跟笔记本触控板正好相反。
                                     if (abs(scrollAccX) >= SCROLL_STEP_PX) {
                                         val n = (scrollAccX / SCROLL_STEP_PX).roundToInt()
                                         sender.wheel(-n, horizontal = true)
                                         scrollAccX -= n * SCROLL_STEP_PX
-                                        st.moved += slop // 滚过一次就不再是点按
+                                        st.moved += slop
                                     }
                                     if (abs(scrollAccY) >= SCROLL_STEP_PX) {
                                         val n = (scrollAccY / SCROLL_STEP_PX).roundToInt()
@@ -1178,8 +1525,6 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
                                         st.resY += delta.y
                                         st.moved = max(st.moved, (c.position - st.downPos).getDistance())
 
-                                        // 死区：没出容差就不传位移，点按时指针不会先漂一下。
-                                        // 出容差（或已进入拖拽）后把攒下的一次发出，之后逐帧透传
                                         if (st.streaming || st.dragging || st.moved > slop) {
                                             st.streaming = true
                                             sendPending()
@@ -1200,22 +1545,56 @@ fun TouchpadSurface(sender: InputSender, modifier: Modifier = Modifier) {
         // 触摸涟漪（纯视觉层，不拦截触摸）
         Canvas(modifier = Modifier.matchParentSize()) {
             touchPoint?.let { p ->
-                drawCircle(Color(0xFF8FA3FF).copy(alpha = 0.10f), radius = 150f, center = p)
-                drawCircle(Color(0xFF8FA3FF).copy(alpha = 0.30f), radius = 36f, center = p)
-                drawCircle(Color(0xFFB7C4FF).copy(alpha = 0.85f), radius = 5f, center = p)
+                drawCircle(MwbColors.Accent.copy(alpha = 0.10f), radius = 150f, center = p)
+                drawCircle(MwbColors.Accent.copy(alpha = 0.30f), radius = 36f, center = p)
+                drawCircle(MwbColors.AccentSoft.copy(alpha = 0.85f), radius = 5f, center = p)
             }
         }
 
-        // 手势提示（居中）
+        // 中央干净水印：触摸时自动淡出，不挡视线、不堆低对比度小字
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("⌖", fontSize = 38.sp, color = Color(0xFF3E4A68))
+            Text("⌖", fontSize = 42.sp, color = MwbColors.BorderStrong.copy(alpha = if (touchPoint != null) 0.35f else 0.9f))
             Spacer(modifier = Modifier.height(8.dp))
-            Text(t("单指移动 · 点按左键 · 双指滚动", "Move · tap: left · 2-tap: right · 3-tap: middle"), fontSize = 11.sp, color = Color(0xFF414D6C), maxLines = 1)
-            Text(t("长按拖拽 · 双指点按右键 · 三指中键", "2-finger scroll · long-press: drag"), fontSize = 11.sp, color = Color(0xFF364059), maxLines = 1)
-            Text(t("快速左右甩动＝电脑指针临时放大（PC 设置·指针页开启）", "Quick left-right shake = zoom the PC pointer (enable in PC settings · Pointer)"), fontSize = 11.sp, color = Color(0xFF364059), maxLines = 1)
+            Text(
+                t("单指移动 · 点按左键", "Move · tap to click"),
+                fontSize = 12.sp,
+                color = MwbColors.TextSecondary.copy(alpha = if (touchPoint != null) 0.25f else 0.85f),
+                maxLines = 1,
+            )
+        }
+
+        // 底部胶囊提示：高可读文字 + 衬底胶囊，单行不截断
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MwbColors.SurfaceDeep.copy(alpha = 0.88f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp),
+        ) {
+            Text(
+                t("双指滚动 · 双指点按右键 · 长按拖拽", "2-finger scroll · 2-tap right-click · hold to drag"),
+                fontSize = 11.sp,
+                color = MwbColors.TextSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
+
+        // 右上角手势说明入口
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .size(36.dp)
+                .background(MwbColors.SurfaceDeep, CircleShape)
+                .border(1.dp, MwbColors.BorderStrong, CircleShape)
+                .clickable { onShowHelp?.invoke() },
+        ) {
+            Text("?", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MwbColors.AccentSoft)
         }
     }
 }

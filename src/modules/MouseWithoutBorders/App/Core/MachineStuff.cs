@@ -1413,6 +1413,23 @@ internal static class MachineStuff
         return null;
     }
 
+    /// <summary>目标 ID 是否为「被控节点手机」（鼠标移动对这类目标一律走相对位移，边缘切机交给手机端）。</summary>
+    internal static bool IsNodePhoneTarget(ID id)
+    {
+        if (id == ID.ALL || id == Common.MachineID)
+        {
+            return false;
+        }
+
+        string name = NameFromID(id);
+        if (string.IsNullOrEmpty(name) && id == desMachineID && !string.IsNullOrEmpty(DesMachineName))
+        {
+            name = DesMachineName;
+        }
+
+        return !string.IsNullOrEmpty(name) && PhoneRegistry.IsNodePhone(name);
+    }
+
     internal static bool InMachineMatrix(string name)
     {
         if (MachineMatrix == null || string.IsNullOrWhiteSpace(name))

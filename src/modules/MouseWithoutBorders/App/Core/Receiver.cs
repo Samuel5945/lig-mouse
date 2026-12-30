@@ -221,7 +221,10 @@ internal static class Receiver
             case PackageType.NextMachine:
                 Logger.LogDebug("PackageType.NextMachine received!");
 
-                if (Event.IsSwitchingByMouseEnabled())
+                // 被控节点手机的回切请求不受本机「鼠标移边缘切屏」开关限制：手机上的虚拟光标推到边缘就是明确切走意图。
+                bool fromNodePhone = PhoneRegistry.IsNodePhone(package.MachineName)
+                    || PhoneRegistry.IsNodePhone(MachineStuff.NameFromID(package.Src) ?? string.Empty);
+                if (fromNodePhone || Event.IsSwitchingByMouseEnabled())
                 {
                     Event.PrepareToSwitchToMachine((ID)package.Md.WheelDelta, new Point(package.Md.X, package.Md.Y));
                 }

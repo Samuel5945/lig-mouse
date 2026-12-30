@@ -121,14 +121,17 @@ const DICT = {
   segRow: ["单行排列 1×4", "Single row 1×4"],
   segGrid: ["2×2 排列", "2×2 grid"],
   previewCard: ["布局预览", "Layout preview"],
-  previewSub: ["高亮的是本机。", "This PC is highlighted."],
-  slotsCard: ["电脑名称", "PC names"],
-  slotsSub: ["按位置填入各台电脑的机器名，留空表示这个位置不用。", "Fill in each PC's machine name by position; leave a slot blank to skip it."],
+  previewSub: ["高亮的是本机；带手机图标的格子是被控手机，鼠标滑向对应方向的屏幕边缘即可进入。", "Highlighted is this PC; phone icons are controlled phones. Push the mouse toward their edge to enter."],
+  slotsCard: ["电脑与设备名称", "Machine names"],
+  slotsSub: ["按位置填入电脑的机器名，留空表示这个位置不用。被控手机的格子由手机自动同步，名称不可手改，可移出腾出位置。", "Enter PC names by position; leave a slot blank to skip it. Controlled phone slots are synced from the phone and can only be removed."],
   slot: ["位置 ", "Slot "],
-  applyLayout: ["应用布局并重连", "Apply layout and reconnect"],
+  slotPhoneBadge: ["手机被控", "Phone"],
+  slotPhoneHint: ["自动同步 · 名称不可修改", "Auto-synced · name locked"],
+  slotRemove: ["移出", "Remove"],
+  applyLayout: ["应用布局", "Apply layout"],
   reloadLayout: ["从当前配置重新载入", "Reload from current settings"],
-  layoutApplied: ["布局已应用，正在重连。", "Layout applied, reconnecting."],
-  layoutAppliedDup: ["布局已应用（重复的机器名已忽略），正在重连。", "Layout applied (duplicate names ignored), reconnecting."],
+  layoutApplied: ["布局已应用并同步到各设备（现有连接保持不断）。", "Layout applied and synced (existing connections stay open)."],
+  layoutAppliedDup: ["布局已应用（重复的机器名已忽略），并已同步。", "Layout applied (duplicate names ignored) and synced."],
   layoutPhoneRemoved: ["手机不占电脑位置，已移出：", "Phones don't take PC slots; removed: "],
   layoutNoLocal: ["布局里没有本机（", "This PC ("],
   layoutNoLocalTail: ["），四个位置也都填满了。请留一个位置给本机。", ") isn't in the layout and all four slots are full. Leave a slot for this PC."],
@@ -606,20 +609,27 @@ function buildLayoutPage(page) {
   // 槽位
   const slotsCard = makeCard(DICT.slotsCard, DICT.slotsSub);
   refs.slotInputs = [];
+  refs.slotRows = [];
   for (let i = 0; i < 4; i++) {
     const input = el("input", { class: "text-input", type: "text", spellcheck: "false", style: "max-width:280px" });
     input.addEventListener("input", () => refreshMatrixPreview());
     refs.slotInputs.push(input);
-    slotsCard.append(el("div", { class: "card-row" },
-      el("div", { class: "field-label", text: t(DICT.slot) + (i + 1) }),
-      input));
+    const row = el("div", { class: "card-row slot-row" },
+      el("div", { class: "field-label", text: t(DICT.slot) + (i + 1) }));
+    slotsCard.append(row);
+    refs.slotRows.push(row);
   }
+  refs.slotRowExtras = refs.slotRows.map((row) => {
+    const extra = el("div", { class: "slot-extra" });
+    row.append(extra);
+    return extra;
+  });
   page.append(slotsCard);
 
   // 操作按钮
   page.append(el("div", { class: "card-row" },
-    el("button", { class: "btn primary", text: t(DICT.applyLayout), onclick: applyLayout }),
-    el("button", { class: "btn", text: t(DICT.reloadLayout), onclick: loadLayoutFromSettings })));
+    el("button", { class: "btn primary", text: t(DICT.applyLayout), onclick: () => applyLayout() }),
+    el("button", { class: "btn", text: t(DICT.reloadLayout), onclick: reloadLayout })));
   refs.layoutFeedback = el("div", { class: "feedback" });
   page.append(refs.layoutFeedback);
 
@@ -632,11 +642,58 @@ function setOneRow(oneRow) {
   refreshMatrixPreview();
 }
 
+// 根据槽位当前名字匹配后端同步的手机类型，避免用户改了别格名字后标签错位。
+function slotTypeAt(i) {
+  const name = (refs.slotInputs[i].value || "").trim().toLowerCase();
+  if (!name) { return ""; }
+  const types = state.matrixTypes || [];
+  const names = state.matrix || [];
+  for (let j = 0; j < types.length; j++) {
+    if (types[j] === "nodePhone" && (names[j] || "").trim().toLowerCase() === name) { return "nodePhone"; }
+  }
+  const local = (state.machineName || "").trim().toLowerCase();
+  return name === local ? "local" : "pc";
+}
+
+const PHONE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"></rect><line x1="10" y1="18" x2="14" y2="18"></line></svg>';
+
+function renderSlotRows() {
+  refs.slotInputs.forEach((input, i) => {
+    const isPhone = slotTypeAt(i) === "nodePhone";
+    input.readOnly = isPhone;
+    input.classList.toggle("phone-locked", isPhone);
+    const extra = refs.slotRowExtras[i];
+    extra.textContent = "";
+    if (isPhone) {
+      const badge = el("span", { class: "phone-badge" });
+      badge.innerHTML = PHONE_SVG;
+      badge.append(el("span", { text: t(DICT.slotPhoneBadge) }));
+      extra.append(badge, el("span", { class: "slot-hint", text: t(DICT.slotPhoneHint) }));
+      const btn = el("button", { class: "btn small", type: "button", text: t(DICT.slotRemove) });
+      btn.addEventListener("click", () => removePhoneSlot(i));
+      extra.append(btn);
+    }
+  });
+}
+
 function loadLayoutFromSettings() {
   refs.slotInputs.forEach((input, i) => {
     input.value = state.matrix[i] || "";
   });
   setOneRow(!!state.oneRow);
+  renderSlotRows();
+}
+
+async function reloadLayout() {
+  try {
+    const data = await bridgeCall("layout.reload");
+    if (data) {
+      state.matrix = data.matrix || state.matrix;
+      if (data.matrixTypes) { state.matrixTypes = data.matrixTypes; }
+      state.oneRow = data.oneRow;
+    }
+  } catch (_) { /* 后端不可达时用已有状态填充 */ }
+  loadLayoutFromSettings();
 }
 
 function refreshMatrixPreview() {
@@ -645,16 +702,31 @@ function refreshMatrixPreview() {
   refs.matrixPreview.textContent = "";
   for (let i = 0; i < 4; i++) {
     const name = (refs.slotInputs[i].value || "").trim();
+    const kind = slotTypeAt(i);
     const cell = el("div", { class: "mp-cell" });
     if (!name) {
       cell.classList.add("empty");
       cell.textContent = t(DICT.slot) + (i + 1);
+    } else if (kind === "nodePhone") {
+      cell.classList.add("phone-node");
+      const head = el("div", { class: "mp-phone-head" });
+      head.innerHTML = PHONE_SVG;
+      head.append(el("span", { text: name }));
+      cell.append(head, el("div", { class: "mp-phone-sub", text: t(DICT.slotPhoneBadge) }));
     } else {
       cell.textContent = name;
       if (name.toLowerCase() === local) { cell.classList.add("local"); }
     }
     refs.matrixPreview.append(cell);
   }
+  if (refs.slotRows) { renderSlotRows(); }
+}
+
+async function removePhoneSlot(index) {
+  if (refs.slotInputs[index]) {
+    refs.slotInputs[index].value = "";
+  }
+  await applyLayout();
 }
 
 async function applyLayout() {
@@ -663,6 +735,7 @@ async function applyLayout() {
     const oneRow = refs.layoutSeg.children[0].classList.contains("active");
     const data = await bridgeCall("layout.apply", { slots, oneRow });
     state.matrix = data.matrix;
+    if (data.matrixTypes) { state.matrixTypes = data.matrixTypes; }
     state.oneRow = data.oneRow;
     loadLayoutFromSettings();
     let message = t(data.duplicateRemoved ? DICT.layoutAppliedDup : DICT.layoutApplied);
@@ -1176,6 +1249,12 @@ function onStatusPush(data) {
     refs.phoneList.textContent = phones.length === 0
       ? t(DICT.phoneListNone)
       : t(DICT.phoneList) + phones.map((p) => p.name + "（" + p.address + "）").join("，");
+  }
+
+  // 布局页正在展示且输入框未被用户改过（没有未应用草稿）时，手机自动加入/退出矩阵后自动刷新格子。
+  if (refs.slotInputs && refs.slotInputs.length === 4) {
+    const dirty = refs.slotInputs.some((input, i) => (input.value || "").trim() !== (state.matrix[i] || "").trim());
+    if (!dirty) { reloadLayout(); }
   }
 }
 

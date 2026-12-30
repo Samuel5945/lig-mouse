@@ -58,6 +58,12 @@ object PhoneNodeHub {
         internal set
     var matrixText by mutableStateOf("")
         private set
+    var matrixSlots by mutableStateOf<List<String?>>(listOf(null, null, null, null))
+        private set
+    var matrixOneRow by mutableStateOf(false)
+        private set
+    var controllerName by mutableStateOf("")
+        internal set
 
     @Synchronized
     fun init(context: Context) {
@@ -203,6 +209,8 @@ object PhoneNodeHub {
                 "${display[0]}    |    ${display[1]}\n${display[2]}    |    ${display[3]}"
             }
             if (matrixText != text) matrixText = text
+            if (matrixSlots != list) matrixSlots = list
+            if (matrixOneRow != oneRow) matrixOneRow = oneRow
         }
     }
 

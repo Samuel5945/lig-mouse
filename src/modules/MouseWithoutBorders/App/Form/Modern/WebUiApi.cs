@@ -80,6 +80,7 @@ internal static class WebUiApi
             version = Application.ProductVersion,
             tcpPort = Common.tcpPort,
             matrix = NormalizeMatrix(matrix),
+            matrixTypes = MatrixTypes(matrix),
             oneRow = Setting.Values.MatrixOneRow,
             circle = Setting.Values.MatrixCircle,
             easyMouse = Setting.Values.EasyMouse == (int)EasyMouseOption.Enable,
@@ -245,9 +246,11 @@ internal static class WebUiApi
 
     private static object LayoutSnapshot()
     {
+        string[] matrix = NormalizeMatrix(MachineStuff.MachineMatrix);
         return new
         {
-            matrix = NormalizeMatrix(MachineStuff.MachineMatrix),
+            matrix,
+            matrixTypes = MatrixTypes(matrix),
             oneRow = Setting.Values.MatrixOneRow,
         };
     }
@@ -256,6 +259,7 @@ internal static class WebUiApi
     {
         string[] slots = payload?.Value<JArray>("slots")?.ToObject<string[]>() ?? new string[4];
         bool oneRow = payload?.Value<bool?>("oneRow") ?? Setting.Values.MatrixOneRow;
+        string[] current = NormalizeMatrix(MachineStuff.MachineMatrix);
 
         string[] matrix = new string[4];
         bool duplicateRemoved = false;
@@ -263,6 +267,14 @@ internal static class WebUiApi
         for (int i = 0; i < 4; i++)
         {
             string name = (i < slots.Length ? slots[i] : string.Empty)?.Trim() ?? string.Empty;
+
+            // 被控节点手机槽位保护：名字来自手机心跳同步，不能被手改覆盖；只允许保留原值或清空移出。
+            if (i < current.Length && PhoneRegistry.IsNodePhone(current[i])
+                && name.Length > 0 && !name.Equals(current[i], StringComparison.OrdinalIgnoreCase))
+            {
+                name = current[i];
+            }
+
             if (name.Length > 0 && !seen.Add(name))
             {
                 matrix[i] = string.Empty;
@@ -301,9 +313,12 @@ internal static class WebUiApi
         Setting.Values.MatrixOneRow = oneRow;
         MachineStuff.MachineMatrix = matrix;
         Setting.Values.SaveSettings();
-        Common.ReopenSockets(true);
+
+        // 只补连新加入的电脑并广播布局：不调用 ReopenSockets——它会关掉包括被控手机在内的所有现有 TCP 连接，
+        // 而节点手机不监听入站 15101，断开后只能等手机看门狗重连。
+        MachineStuff.UpdateClientSockets("layout.apply");
         MachineStuff.SendMachineMatrix();
-        return new { duplicateRemoved, matrix, oneRow, phonesRemoved };
+        return new { duplicateRemoved, matrix, matrixTypes = MatrixTypes(matrix), oneRow, phonesRemoved };
     }
 
     private static object ApplyKey(JObject payload)
@@ -394,9 +409,9 @@ internal static class WebUiApi
             MachineStuff.MachineMatrix = matrix;
             Setting.Values.SaveSettings();
             SetPendingConnection(target);
-            Common.ReopenSockets(true);
+            MachineStuff.UpdateClientSockets("connect");
             MachineStuff.SendMachineMatrix();
-            return new { already = true, matrix };
+            return new { already = true, matrix, matrixTypes = MatrixTypes(matrix) };
         }
 
         int freeSlot = FirstFreeSlot(matrix);
@@ -436,9 +451,9 @@ internal static class WebUiApi
         MachineStuff.MachineMatrix = matrix;
         Setting.Values.SaveSettings();
         SetPendingConnection(target);
-        Common.ReopenSockets(true);
+        MachineStuff.UpdateClientSockets("connect");
         MachineStuff.SendMachineMatrix();
-        return new { already = false, matrix };
+        return new { already = false, matrix, matrixTypes = MatrixTypes(matrix) };
     }
 
     private static void SetPendingConnection(string target)
@@ -644,6 +659,31 @@ internal static class WebUiApi
         }
 
         return result;
+    }
+
+    // 每个矩阵槽位的角色："local"（本机）/ "pc"（其它电脑）/ "nodePhone"（被控手机）/ ""（空），供前端区分展示。
+    private static string[] MatrixTypes(string[] matrix)
+    {
+        string local = Common.MachineName?.Trim() ?? string.Empty;
+        string[] types = new string[4];
+        for (int i = 0; i < 4; i++)
+        {
+            string name = (matrix != null && i < matrix.Length ? matrix[i] : string.Empty)?.Trim() ?? string.Empty;
+            if (name.Length == 0)
+            {
+                types[i] = string.Empty;
+            }
+            else if (PhoneRegistry.IsNodePhone(name))
+            {
+                types[i] = "nodePhone";
+            }
+            else
+            {
+                types[i] = name.Equals(local, StringComparison.OrdinalIgnoreCase) ? "local" : "pc";
+            }
+        }
+
+        return types;
     }
 
     private static bool MatrixContains(string[] matrix, string name)

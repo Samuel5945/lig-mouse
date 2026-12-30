@@ -147,6 +147,17 @@ class MwbMatrix(
 
     fun switchTo(machineId: Int) = setCurrent(machineId)
 
+    /** 按矩阵槽位名（电脑真实机器名或配置 label）解析在线电脑 machineId，找不到返回 0。 */
+    fun machineIdForPeerName(name: String): Int {
+        if (name.isBlank()) return 0
+        val conns = synchronized(connectionsLock) { connections.toList() }
+        val match = conns.firstOrNull {
+            it.state == MwbConnection.State.CONNECTED &&
+                (it.peerMachineName.equals(name, ignoreCase = true) || it.label.equals(name, ignoreCase = true))
+        }
+        return match?.pcMachineId ?: 0
+    }
+
     /** 当前控制目标的可达地址（附件直传用），null = 无连接。 */
     fun currentTargetEndpoint(): Pair<String, Int>? = target()?.let { it.host to it.port }
 

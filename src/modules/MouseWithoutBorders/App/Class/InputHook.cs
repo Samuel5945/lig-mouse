@@ -280,10 +280,17 @@ namespace MouseWithoutBorders.Class
                         }
                         else
                         {
-                            if (MachineStuff.SwitchLocation.Count > 0 && MachineStuff.NewDesMachineID != Common.MachineID && MachineStuff.NewDesMachineID != ID.ALL)
+                            // 被控节点手机走相对位移：SwitchLocation 计数照常清零（Event.MouseEvent 靠它放行发包），
+                            // 但不把光标位置改写成落点坐标，直接累加真实鼠标位移，手机光标一上来就能平滑跟手、不往边缘吸。
+                            bool nodePhoneTarget = MachineStuff.IsNodePhoneTarget(MachineStuff.desMachineID);
+                            bool presetSwitchPos = MachineStuff.SwitchLocation.Count > 0 && MachineStuff.NewDesMachineID != Common.MachineID && MachineStuff.NewDesMachineID != ID.ALL;
+                            if (presetSwitchPos)
                             {
                                 MachineStuff.SwitchLocation.Count--;
+                            }
 
+                            if (presetSwitchPos && !nodePhoneTarget)
+                            {
                                 if (MachineStuff.SwitchLocation.X > Event.XY_BY_PIXEL - 100000 || MachineStuff.SwitchLocation.Y > Event.XY_BY_PIXEL - 100000)
                                 {
                                     hookCallbackMouseData.X = MachineStuff.SwitchLocation.X - Event.XY_BY_PIXEL;

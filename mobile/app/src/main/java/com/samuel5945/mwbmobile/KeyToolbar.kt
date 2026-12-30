@@ -343,46 +343,46 @@ fun KeyToolbar(
                     .padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    t("长按拖动排序 · 点按键移除", "Hold & drag to reorder · tap to remove"),
-                    fontSize = 11.sp,
-                    color = Color(0xFF8A93A8),
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF1B2540),
-                    border = BorderStroke(1.dp, Color(0xFF8FA3FF)),
-                    modifier = Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        showPicker = true
-                    },
-                ) {
                     Text(
-                        t("编辑", "Edit"),
-                        fontSize = 13.sp,
-                        color = Color(0xFF8FA3FF),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        t("长按拖动排序 · 点按键移除", "Hold & drag to reorder · tap to remove"),
+                        fontSize = 11.sp,
+                        color = MwbColors.TextSecondary,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        editMode = false
-                    },
-                ) {
-                    Text(
-                        t("完成", "Done"),
-                        fontSize = 13.sp,
-                        color = Color(0xFF171E30),
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    )
-                }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MwbColors.SurfaceVariant,
+                        border = BorderStroke(1.dp, MwbColors.Accent),
+                        modifier = Modifier.clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showPicker = true
+                        },
+                    ) {
+                        Text(
+                            t("编辑", "Edit"),
+                            fontSize = 13.sp,
+                            color = MwbColors.AccentSoft,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            editMode = false
+                        },
+                    ) {
+                        Text(
+                            t("完成", "Done"),
+                            fontSize = 13.sp,
+                            color = MwbColors.OnAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
             }
         }
 
@@ -390,7 +390,7 @@ fun KeyToolbar(
             LazyRow(
                 state = listState,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     // 手势挂在整条栏上：长按命中哪个按键就拖哪个；快速横滑仍是正常滚动
                     .pointerInput(Unit) {
                         detectKeyReorderDrag(
@@ -457,10 +457,10 @@ fun KeyToolbar(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = if (editMode) Color(0xFF1B2540) else Color.Transparent,
+                            color = if (editMode) MwbColors.SurfaceVariant else Color.Transparent,
                             border = BorderStroke(
                                 1.dp,
-                                if (editMode) Color(0xFF8FA3FF) else Color(0xFF3D4660),
+                                if (editMode) MwbColors.Accent else MwbColors.BorderStrong,
                             ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
@@ -478,7 +478,7 @@ fun KeyToolbar(
                                 Text(
                                     key.label(),
                                     fontSize = 14.sp,
-                                    color = if (editMode) Color(0xFFDCE3F2) else MaterialTheme.colorScheme.primary,
+                                    color = if (editMode) MwbColors.TextPrimary else MwbColors.TextPrimary,
                                 )
                                 if (editMode) {
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -512,6 +512,24 @@ fun KeyToolbar(
                             }
                         }
                     }
+                }
+            }
+
+            // 常驻「按键管理」入口：不用长按才能发现排序/增删面板
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MwbColors.Surface,
+                border = BorderStroke(1.dp, MwbColors.Border),
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .size(width = 36.dp, height = 40.dp)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showPicker = true
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
+                    Text("⋯", fontSize = 16.sp, color = MwbColors.TextSecondary)
                 }
             }
         }
@@ -625,7 +643,7 @@ private fun KeyPickerDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF121726),
+            color = MwbColors.Surface,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
@@ -728,7 +746,7 @@ private fun KeyPickerDialog(
                                 )
                                 .then(
                                     if (isDragging) Modifier.border(
-                                        BorderStroke(1.dp, Color(0xFF8FA3FF)),
+                                        BorderStroke(1.dp, MwbColors.Accent),
                                         RoundedCornerShape(14.dp),
                                     ) else Modifier
                                 )
@@ -772,7 +790,7 @@ private fun KeyPickerDialog(
                                     Text(
                                         t("置顶", "Top"),
                                         fontSize = 11.sp,
-                                        color = Color(0xFF8FA3FF),
+                                        color = MwbColors.AccentSoft,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
@@ -782,7 +800,7 @@ private fun KeyPickerDialog(
                                 onCheckedChange = { checked -> onToggleHidden(key.id, checked) },
                                 colors = SwitchDefaults.colors(
                                     checkedTrackColor = MaterialTheme.colorScheme.primary,
-                                    checkedThumbColor = Color(0xFF171E30),
+                                    checkedThumbColor = MwbColors.OnAccent,
                                     checkedBorderColor = Color.Transparent,
                                     uncheckedTrackColor = Color(0xFF232B42),
                                     uncheckedThumbColor = Color(0xFF78819A),
@@ -809,7 +827,7 @@ private fun KeyPickerDialog(
                         t("完成", "Done"),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF171E30),
+                        color = MwbColors.OnAccent,
                     )
                 }
             }
