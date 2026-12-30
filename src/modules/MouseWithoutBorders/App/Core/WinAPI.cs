@@ -243,29 +243,32 @@ internal static class WinAPI
             {
                 switch (edge)
                 {
+                    // 只限制「靠屏内一侧」的进入阈值与垂直/水平跨度，屏外方向不设上界：
+                    // 鼠标高速甩动或触控板惯性会让钩子回报的 x/y 单帧越过屏幕外沿（overshoot），
+                    // 若限制外界（如 x <= r.Right + 2）会直接漏判边缘切机。
                     case DesktopEdge.Left:
-                        if (y >= r.Top && y < r.Bottom && x >= r.Left - Slack && x <= r.Left + Slack)
+                        if (y >= r.Top && y < r.Bottom && x <= r.Left + Slack)
                         {
                             return true;
                         }
 
                         break;
                     case DesktopEdge.Right:
-                        if (y >= r.Top && y < r.Bottom && x >= r.Right - Slack - 1 && x <= r.Right + Slack)
+                        if (y >= r.Top && y < r.Bottom && x >= r.Right - Slack - 1)
                         {
                             return true;
                         }
 
                         break;
                     case DesktopEdge.Top:
-                        if (x >= r.Left && x < r.Right && y >= r.Top - Slack && y <= r.Top + Slack)
+                        if (x >= r.Left && x < r.Right && y <= r.Top + Slack)
                         {
                             return true;
                         }
 
                         break;
                     case DesktopEdge.Bottom:
-                        if (x >= r.Left && x < r.Right && y >= r.Bottom - Slack - 1 && y <= r.Bottom + Slack)
+                        if (x >= r.Left && x < r.Right && y >= r.Bottom - Slack - 1)
                         {
                             return true;
                         }

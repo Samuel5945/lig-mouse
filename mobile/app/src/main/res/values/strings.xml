@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">无界鼠标</string>
+    <string name="node_accessibility_label">无界鼠标·手机被控</string>
+    <string name="node_accessibility_desc">允许电脑鼠标滑入本手机后直接点击、拖动、滚轮和输入文字（仅在你主动开启「加入电脑鼠标矩阵」时使用，不收集或上传屏幕内容）。</string>
 </resources>

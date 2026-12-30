@@ -20,6 +20,7 @@ class MwbMatrix(
     private val machineName: String,
     machineId: Int,
     private val listener: Listener,
+    private var nodeMode: Boolean = false,
 ) : MwbInputHost {
 
     interface Listener {
@@ -67,6 +68,8 @@ class MwbMatrix(
                     onConnState(pc, s, d)
                 }
                 conn.label = pc.label
+                conn.broadcastNodeMode = nodeMode
+                conn.nodeListener = PhoneNodeHub.packetListener
                 conn.onNextMachine = { id -> setCurrent(id) }
                 connections.add(conn)
                 Log.i(TAG, "matrix connect: ${pc.label} ${pc.ip}:${pc.port}")
@@ -82,13 +85,26 @@ class MwbMatrix(
             c
         }
         synchronized(labelById) { labelById.clear() }
-        conns.forEach { it.close() }
+        conns.forEach {
+            it.nodeListener = null
+            it.close()
+        }
         chips = emptyList()
         connectedCount = 0
         currentTargetId = 0
         currentTargetLabel = null
         currentTargetConn = null
         listener.onTargetSwitched(null)
+    }
+
+    fun setNodeMode(enabled: Boolean) {
+        nodeMode = enabled
+        synchronized(connectionsLock) {
+            connections.forEach {
+                it.broadcastNodeMode = enabled
+                it.sendHeartbeatNow()
+            }
+        }
     }
 
     private fun onConnState(pc: PcConfig, s: MwbConnection.State, d: String?) {

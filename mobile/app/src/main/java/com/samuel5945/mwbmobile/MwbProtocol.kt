@@ -26,11 +26,21 @@ object MwbProtocol {
     const val TYPE_HEARTBEAT = 20
     const val TYPE_AWAKE = 21
     const val TYPE_HEARTBEAT_EX = 51
+    const val TYPE_HIDE_MOUSE = 50
+    const val TYPE_MACHINE_SWITCHED = 77
+    const val TYPE_MATRIX = 128
+    const val TYPE_MATRIX_SWAP_FLAG = 2
+    const val TYPE_MATRIX_TWO_ROW_FLAG = 4
     const val TYPE_NEXT_MACHINE = 121
     const val TYPE_KEYBOARD = 122
     const val TYPE_MOUSE = 123
     const val TYPE_HANDSHAKE = 126
     const val TYPE_HANDSHAKE_ACK = 127
+
+    const val ID_ALL = 255
+
+    /** 手机心跳 Machine1 携带此魔数（"NODE"）且 Des=ID.ALL：申请作为被控节点加入电脑矩阵。 */
+    const val PHONE_NODE_MAGIC = 0x4E4F4445
 
     // ---- WM.cs：鼠标包 dwFlags（Windows 消息常量，不是 Win32 MOUSEINPUT 标志）----
     const val WM_MOUSEMOVE = 0x200

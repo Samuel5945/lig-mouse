@@ -828,6 +828,12 @@ namespace MouseWithoutBorders.Class
                         if (!string.IsNullOrEmpty(machineName) &&
                             !machineName.Equals(Common.MachineName.Trim(), StringComparison.OrdinalIgnoreCase))
                         {
+                            // 被控节点手机不监听 15101（由手机主动连入），跳过按机器名 DNS 反连，避免刷失败日志和阻塞收包线程。
+                            if (PhoneRegistry.IsNodePhone(machineName))
+                            {
+                                continue;
+                            }
+
                             bool found = false;
 
                             found = Common.IsConnectedByAClientSocketTo(machineName);

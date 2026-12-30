@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
 // PC 列表持久化（多机矩阵的成员表，存 prefs 的 "pcs" JSON 数组）
 // ------------------------------------------------------------------
 
-private fun loadPcs(prefs: android.content.SharedPreferences): List<PcConfig> {
+internal fun loadPcs(prefs: android.content.SharedPreferences): List<PcConfig> {
     val list = mutableListOf<PcConfig>()
     prefs.getString("pcs", null)?.let { json ->
         try {
@@ -162,6 +162,10 @@ fun AppRoot() {
     val prefs = remember { context.getSharedPreferences("mwb", Context.MODE_PRIVATE) }
     remember { I18n.pref = prefs.getString("lang", "system") ?: "system"; true }
     val hub = MwbMatrixHub
+    LaunchedEffect(Unit) {
+        PhoneNodeHub.init(context)
+        PhoneNodeHub.ensureNodeConnected(context)
+    }
     val sender = remember(hub.matrix) { hub.matrix?.let { InputSender(it) } }
 
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -620,6 +624,9 @@ fun ConnectScreen(
             }
         }
 
+        // 手机作为被控屏加入电脑矩阵
+        PhoneNodeCard()
+
         // 使用说明（折叠）
         Text(
             if (showHelp) t("使用说明 ▴", "Guide ▴") else t("使用说明 ▾", "Guide ▾"),
@@ -886,6 +893,12 @@ fun TouchpadScreen(
                 }
             }
         }
+
+        PhoneNodeCompactBar(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
 
         // 触控区
         TouchpadSurface(

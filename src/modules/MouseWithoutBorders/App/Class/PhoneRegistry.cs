@@ -23,6 +23,10 @@ internal static class PhoneRegistry
     private static readonly object gate = new();
     private static HashSet<string> names;
 
+    // 运行时手机被控节点名单（用户在某台手机上开启「加入矩阵被控」时，心跳带 NODE 标记且 Des=ID.ALL）。
+    // 只存内存、不落盘：重启后手机重连即心跳恢复标记；不占 phones.txt，布局里的手机槽位可以持久保留。
+    private static HashSet<string> nodeNames;
+
     internal static bool IsPhone(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -33,6 +37,49 @@ internal static class PhoneRegistry
         lock (gate)
         {
             return EnsureLoaded().Contains(name.Trim());
+        }
+    }
+
+    internal static bool IsNodePhone(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        lock (gate)
+        {
+            _ = EnsureLoaded();
+            return nodeNames.Contains(name.Trim());
+        }
+    }
+
+    /// <summary>标记为被控矩阵节点手机。返回 true 表示本次是新标记（用于只做一次自动补位）。</summary>
+    internal static bool MarkNodePhone(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        lock (gate)
+        {
+            _ = EnsureLoaded();
+            return nodeNames.Add(name.Trim());
+        }
+    }
+
+    internal static void UnmarkNodePhone(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        lock (gate)
+        {
+            _ = EnsureLoaded();
+            _ = nodeNames.Remove(name.Trim());
         }
     }
 
@@ -49,6 +96,7 @@ internal static class PhoneRegistry
             if (EnsureLoaded().Add(name.Trim()))
             {
                 Save();
+                _ = nodeNames.Remove(name.Trim());
                 return true;
             }
         }
@@ -84,6 +132,7 @@ internal static class PhoneRegistry
         }
 
         names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        nodeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         try
         {

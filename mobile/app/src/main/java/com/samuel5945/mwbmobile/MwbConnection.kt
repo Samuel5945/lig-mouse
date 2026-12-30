@@ -57,8 +57,67 @@ class MwbConnection(
     var pcMachineId: Int = 0
         private set
 
-    /** 矩阵模式下该连接对应的 PC 显示名（由 MwbMatrix 设置）。 */
+    /** PC 显示名（由 MwbMatrix 设置）。 */
     var label: String = ""
+
+    /** 开启后心跳改为 ID.ALL 广播并携带 NODE 魔数：本机作为「被控屏」加入 PC 矩阵。 */
+    @Volatile
+    var broadcastNodeMode: Boolean = false
+
+    /** 对端机器名（从 Handshake / HandshakeAck 的 MachineName 学到）。 */
+    @Volatile
+    var peerMachineName: String = ""
+
+    var nodeListener: NodeListener? = null
+
+    interface NodeListener {
+        fun onPeerReady(peerName: String, peerId: Int)
+        fun onMouse(conn: MwbConnection, des: Int, x: Int, y: Int, wheel: Int, flags: Int)
+        fun onKeyboard(conn: MwbConnection, des: Int, vk: Int, flags: Int)
+        fun onHideMouse(conn: MwbConnection, des: Int)
+        fun onMachineSwitched(conn: MwbConnection, des: Int)
+        fun onMatrix(slot: Int, name: String, oneRow: Boolean, circle: Boolean)
+    }
+
+    fun sendHeartbeatNow() {
+        if (state != State.CONNECTED) return
+        sendQueue?.offer(buildHeartbeatPacket())
+    }
+
+    /** 手机光标越过屏幕边缘：通知对端电脑把焦点切到 targetMachineId，落点 (x, y) 为 0..65535 归一坐标。 */
+    fun sendNextMachine(targetMachineId: Int, x: Int, y: Int) {
+        if (state != State.CONNECTED) return
+        val payload = ByteArray(16)
+        MwbProtocol.putInt(payload, 0, x)
+        MwbProtocol.putInt(payload, 4, y)
+        MwbProtocol.putInt(payload, 8, targetMachineId)
+        sendQueue?.offer(
+            MwbProtocol.buildPacket(
+                MwbProtocol.TYPE_NEXT_MACHINE,
+                packetId.incrementAndGet(),
+                myMachineId,
+                pcMachineId,
+                machineName,
+                magicNumber,
+                payload,
+            ),
+        )
+    }
+
+    private fun buildHeartbeatPacket(): ByteArray {
+        val node = broadcastNodeMode
+        val des = if (node) MwbProtocol.ID_ALL else pcMachineId
+        val m1 = if (node) MwbProtocol.PHONE_NODE_MAGIC else 0
+        return MwbProtocol.buildPacket(
+            MwbProtocol.TYPE_HEARTBEAT,
+            packetId.incrementAndGet(),
+            myMachineId,
+            des,
+            machineName,
+            magicNumber,
+            MwbProtocol.handshakePayload(m1, 0, 0, 0),
+        )
+    }
 
     /** PC 屏幕边缘切换指令（NextMachine）：参数 = 新目标机器的 MachineID。 */
     var onNextMachine: ((Int) -> Unit)? = null
@@ -269,6 +328,7 @@ class MwbConnection(
         }
 
         var trusted = false
+        var notifiedReady = false
         var authErrors = 0
         val expectedM = intArrayOf(m1.inv(), m2.inv(), m3.inv(), m4.inv())
 
@@ -289,6 +349,8 @@ class MwbConnection(
             val type = buf[0].toInt() and 0xFF
             when (type) {
                 MwbProtocol.TYPE_HANDSHAKE -> {
+                    val nm = MwbProtocol.decodeMachineName(buf, 32)
+                    if (nm.isNotEmpty()) peerMachineName = nm
                     // 回 Ack：Machine1..4 逐个取反，Src 由我们直接填本机 ID
                     val ackPayload = MwbProtocol.handshakePayload(
                         MwbProtocol.getInt(buf, 16).inv(),
@@ -302,6 +364,8 @@ class MwbConnection(
                 }
 
                 MwbProtocol.TYPE_HANDSHAKE_ACK -> {
+                    val nm = MwbProtocol.decodeMachineName(buf, 32)
+                    if (nm.isNotEmpty()) peerMachineName = nm
                     val match = (0 until 4).all { MwbProtocol.getInt(buf, 16 + 4 * it) == expectedM[it] }
                     if (!match) {
                         throw AuthException("安全码不匹配（握手应答校验失败）")
@@ -309,10 +373,12 @@ class MwbConnection(
                     pcMachineId = MwbProtocol.getInt(buf, 8)
                     trusted = true
                     setState(State.CONNECTED)
-                    // 初始心跳，让 PC 把本机学习进机器池
-                    queue.offer(
-                        MwbProtocol.buildPacket(MwbProtocol.TYPE_HEARTBEAT, packetId.incrementAndGet(), myMachineId, pcMachineId, machineName, magicNumber, MwbProtocol.handshakePayload(0, 0, 0, 0)),
-                    )
+                    // 初始心跳，让 PC 把本机学习进机器池（节点模式下发广播心跳并带 NODE 标记）
+                    queue.offer(buildHeartbeatPacket())
+                    if (!notifiedReady) {
+                        notifiedReady = true
+                        nodeListener?.onPeerReady(peerMachineName, pcMachineId)
+                    }
                 }
 
                 MwbProtocol.TYPE_INVALID, MwbProtocol.TYPE_ERROR -> {
@@ -328,8 +394,53 @@ class MwbConnection(
                     onNextMachine?.invoke(MwbProtocol.getInt(buf, 24))
                 }
 
+                MwbProtocol.TYPE_MOUSE -> {
+                    nodeListener?.onMouse(
+                        this,
+                        MwbProtocol.getInt(buf, 12),
+                        MwbProtocol.getInt(buf, 16),
+                        MwbProtocol.getInt(buf, 20),
+                        MwbProtocol.getInt(buf, 24),
+                        MwbProtocol.getInt(buf, 28),
+                    )
+                }
+
+                MwbProtocol.TYPE_KEYBOARD -> {
+                    nodeListener?.onKeyboard(
+                        this,
+                        MwbProtocol.getInt(buf, 12),
+                        MwbProtocol.getInt(buf, 24),
+                        MwbProtocol.getInt(buf, 28),
+                    )
+                }
+
+                MwbProtocol.TYPE_HIDE_MOUSE -> {
+                    Log.d(TAG, "rx HideMouse des=${MwbProtocol.getInt(buf, 12)} myId=$myMachineId")
+                    nodeListener?.onHideMouse(this, MwbProtocol.getInt(buf, 12))
+                }
+
+                MwbProtocol.TYPE_BYEBYE -> {
+                    // 控制端退出或切走时发送 ByeBye：立即收起本机被控光标，避免残留死光标
+                    Log.d(TAG, "rx ByeBye src=${MwbProtocol.getInt(buf, 8)} myId=$myMachineId")
+                    nodeListener?.onHideMouse(this, MwbProtocol.ID_ALL)
+                }
+
+                MwbProtocol.TYPE_MACHINE_SWITCHED -> {
+                    Log.d(TAG, "rx MachineSwitched des=${MwbProtocol.getInt(buf, 12)} myId=$myMachineId")
+                    nodeListener?.onMachineSwitched(this, MwbProtocol.getInt(buf, 12))
+                }
+
                 else -> {
-                    // Heartbeat / Awake / Hello / Matrix 等：忽略
+                    // Matrix 包：Type = 128 | (circle ? 2 : 0) | (oneRow ? 0 : 4)，Src = 槽位 1..4，MachineName 在偏移 32
+                    if ((type and MwbProtocol.TYPE_MATRIX) == MwbProtocol.TYPE_MATRIX) {
+                        val slot = MwbProtocol.getInt(buf, 8)
+                        if (slot in 1..4) {
+                            val mName = MwbProtocol.decodeMachineName(buf, 32)
+                            val oneRow = (type and MwbProtocol.TYPE_MATRIX_TWO_ROW_FLAG) == 0
+                            val circle = (type and MwbProtocol.TYPE_MATRIX_SWAP_FLAG) != 0
+                            nodeListener?.onMatrix(slot - 1, mName, oneRow, circle)
+                        }
+                    }
                 }
             }
         }
@@ -350,11 +461,7 @@ class MwbConnection(
                 return@Thread
             }
             if (state == State.CONNECTED) {
-                enqueue(
-                    MwbProtocol.TYPE_HEARTBEAT,
-                    pcMachineId,
-                    MwbProtocol.handshakePayload(0, 0, 0, 0),
-                )
+                sendHeartbeatNow()
             }
         }
     }, "mwb-heartbeat").also { it.isDaemon = true; it.start() }

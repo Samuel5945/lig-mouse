@@ -14,6 +14,8 @@ import android.os.IBinder
  */
 class MwbService : Service() {
 
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
@@ -21,6 +23,20 @@ class MwbService : Service() {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "连接保持", NotificationManager.IMPORTANCE_LOW),
             )
+        }
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+            val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                android.net.wifi.WifiManager.WIFI_MODE_FULL
+            }
+            wifiLock = wm.createWifiLock(mode, "mwbmobile:low_latency").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -32,12 +48,17 @@ class MwbService : Service() {
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setOngoing(true)
                 .build()
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            // dataSync 在 Android 15+ 有约 6 小时超时；矩阵保活是持续跨设备输入场景，
+            // 使用 specialUse 避免服务到点被系统停止后手机节点悄悄失效。
+            startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
         running = true
+        // 节点模式下服务被系统拉起/重启（含 START_STICKY 空 intent）时自动回连矩阵。
+        PhoneNodeHub.init(this)
+        PhoneNodeHub.ensureNodeConnected(this)
         return START_STICKY
     }
 
@@ -45,6 +66,11 @@ class MwbService : Service() {
 
     override fun onDestroy() {
         running = false
+        try {
+            wifiLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {
+        }
+        wifiLock = null
         super.onDestroy()
     }
 

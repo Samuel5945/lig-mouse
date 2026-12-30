@@ -67,6 +67,7 @@ object MwbMatrixHub {
         matrix?.disconnectAll()
         rawStates.clear()
         syncUi()
+        val nodeMode = PhoneNodeHub.onConnectStart(machineId, name)
 
         val m = MwbMatrix(pcs, key, name, machineId, object : MwbMatrix.Listener {
             override fun onMachineState(label: String, hostPort: String, state: MwbConnection.State, detail: String?) {
@@ -80,7 +81,7 @@ object MwbMatrixHub {
                     uiTargetVersion++
                 }
             }
-        })
+        }, nodeMode = nodeMode)
         matrix = m
         m.connectAll()
     }
@@ -93,6 +94,11 @@ object MwbMatrixHub {
         syncUi()
         uiCurrentTargetLabel = null
         uiTargetVersion++
+        PhoneNodeHub.onDisconnect()
+    }
+
+    fun setNodeMode(enabled: Boolean) {
+        matrix?.setNodeMode(enabled)
     }
 
     /** 主线程执行：把线程安全结构同步成 Compose 可观察状态。 */

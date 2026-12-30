@@ -33,6 +33,9 @@ internal static class MachineStuff
     private const int SKIP_PIXELS = 1;
     private const int JUMP_PIXELS = 2;
 
+    /// <summary>手机心跳 Machine1 携带此魔数（"NODE"）且 Des=ID.ALL 时，表示手机申请作为被控节点加入电脑矩阵。</summary>
+    internal const int PhoneNodeHeartbeatMagic = 0x4E4F4445;
+
 #pragma warning disable SA1307 // Accessible fields should begin with upper-case letter
     internal static ID desMachineID;
 #pragma warning restore SA1307
@@ -777,6 +780,24 @@ internal static class MachineStuff
         // 广播：据此维护手机名单，并把占着布局位置的手机摘出去（见 PhoneRegistry）。
         // 必须在下面「已在机器池里直接返回」之前做，否则老手机永远没机会被登记。
         TrackPhone(package, name);
+        bool newlyNode = TrackNodePhone(package, name);
+
+        // 服务端 socket 建连时 MachineName 可能只取了 IP 首段（如 "192"，不含点号导致后续不会被重填），
+        // 按对端 MachineId 回填真实机器名，否则 SkSend 对 ID.ALL 广播（如 Matrix）会因 InMachineMatrix 为 false 而漏发。
+        SocketStuff skForName = Common.Sk;
+        if (skForName != null)
+        {
+            lock (skForName.TcpSocketsLock)
+            {
+                foreach (TcpSk t in skForName.TcpSockets)
+                {
+                    if (t != null && t.BackingSocket != null && t.MachineId == (uint)package.Src && t.MachineName != name)
+                    {
+                        t.MachineName = name;
+                    }
+                }
+            }
+        }
 
         // a few things happening here:
         // 1) find a matching machine (by name)
@@ -794,6 +815,18 @@ internal static class MachineStuff
             {
                 Logger.LogDebug("AddToMachinePool: Des ID updated: " + Common.DesMachineID.ToString() + "/" + package.Src.ToString());
                 newDesMachineID = desMachineID = package.Src;
+            }
+
+            // 已在机器池里的手机切换为「被控节点」时，也补进空闲矩阵槽（仅开启那一拍补一次）。
+            if (newlyNode && package.Des == ID.ALL && !InMachineMatrix(name))
+            {
+                _ = TryAppendToMatrixFreeSlot(name, package.Des);
+            }
+
+            // 节点手机已在矩阵中时，心跳触发节流矩阵同步（重连后也能及时拿到 4 槽布局）。
+            if (package.Des == ID.ALL && PhoneRegistry.IsNodePhone(name) && InMachineMatrix(name))
+            {
+                MaybeSyncMatrixToNodePhone(name);
             }
 
             return machineInfo.Name;
@@ -828,10 +861,19 @@ internal static class MachineStuff
         //  4) 布局整体为空时本机先占一个空位（与设置页“添加另一台电脑”的行为一致）；
         //  5) 没有空位时只入池，不动布局。
         // 布局的其他修改一律走显式入口（布局页 / 添加电脑 / 矩阵设置 UI）。
-        string[] matrix = (string[])MachineStuff.MachineMatrix.Clone();
-        string addedLog = "Machine added: " + name + "/" + package.Src.ToString();
+        _ = TryAppendToMatrixFreeSlot(name, package.Des);
 
-        if (package.Des != ID.ALL)
+        UpdateClientSockets("AddToMachinePool");
+        return name;
+    }
+
+    private static bool TryAppendToMatrixFreeSlot(string name, ID des)
+    {
+        string[] matrix = (string[])MachineStuff.MachineMatrix.Clone();
+        string addedLog = "Machine added: " + name + "/matrix-append";
+        bool appended = false;
+
+        if (des != ID.ALL)
         {
             Logger.LogDebug(addedLog + " (targeted packet, kept out of matrix)");
         }
@@ -875,9 +917,23 @@ internal static class MachineStuff
                 {
                     matrix[freeSlot] = name.Trim();
                     MachineStuff.MachineMatrix = matrix; // 持久化 + 托盘图标刷新
-                    Common.ReopenSockets(true); // 向新成员发起主动连接
-                    MachineStuff.SendMachineMatrix(); // 同步布局到对端机器
+                    if (PhoneRegistry.IsNodePhone(name))
+                    {
+                        // 手机节点已通过现有 socket 连上电脑：不要 ReopenSockets 掐断连接，直接下发矩阵布局。
+                        UpdateClientSockets("matrix-append-node");
+                    }
+                    else
+                    {
+                        Common.ReopenSockets(true); // 向新成员发起主动连接
+                    }
+
+                    MachineStuff.SendMachineMatrix(); // 同步布局到对端机器与手机节点
+                    appended = true;
                     addedLog += " (appended to matrix slot " + (freeSlot + 1) + ")";
+                    lock (nodeMatrixSyncLock)
+                    {
+                        lastNodeMatrixSync[name.Trim()] = Common.GetTick();
+                    }
                 }
                 else
                 {
@@ -889,11 +945,77 @@ internal static class MachineStuff
                 addedLog += " (matrix full, kept out of matrix)";
             }
 
-            Logger.LogDebug(addedLog);
+            if (PhoneRegistry.IsNodePhone(name))
+            {
+                Logger.Log(addedLog);
+            }
+            else
+            {
+                Logger.LogDebug(addedLog);
+            }
         }
 
-        UpdateClientSockets("AddToMachinePool");
-        return name;
+        return appended;
+    }
+
+    private static readonly object nodeMatrixSyncLock = new();
+    private static readonly System.Collections.Generic.Dictionary<string, long> lastNodeMatrixSync = new(System.StringComparer.OrdinalIgnoreCase);
+
+    private static void MaybeSyncMatrixToNodePhone(string name)
+    {
+        long now = Common.GetTick();
+        lock (nodeMatrixSyncLock)
+        {
+            if (lastNodeMatrixSync.TryGetValue(name.Trim(), out long last) && now - last < 2000)
+            {
+                return;
+            }
+
+            lastNodeMatrixSync[name.Trim()] = now;
+        }
+
+        SendMachineMatrix();
+    }
+
+    private static bool TrackNodePhone(DATA package, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        try
+        {
+            bool nodeBeat = package.Des == ID.ALL && (int)package.Machine1 == PhoneNodeHeartbeatMagic;
+            if (nodeBeat)
+            {
+                if (PhoneRegistry.IsPhone(name))
+                {
+                    PhoneRegistry.Unregister(name);
+                }
+
+                bool isNew = PhoneRegistry.MarkNodePhone(name);
+                if (isNew)
+                {
+                    Logger.Log("Phone node mode enabled: " + name.Trim());
+                }
+
+                return isNew;
+            }
+
+            // 手机关掉「被控节点」后恢复定向心跳：清除节点标记，TrackPhone 会把它从布局里摘掉。
+            if (package.Des != ID.ALL && PhoneRegistry.IsNodePhone(name))
+            {
+                PhoneRegistry.UnmarkNodePhone(name);
+                Logger.Log("Phone node mode disabled: " + name.Trim());
+            }
+        }
+        catch (Exception e)
+        {
+            Logger.Log(e);
+        }
+
+        return false;
     }
 
     /// <summary>
