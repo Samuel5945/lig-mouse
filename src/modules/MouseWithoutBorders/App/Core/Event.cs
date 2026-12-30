@@ -60,6 +60,9 @@ internal static class Event
     internal static int myLastY;
 #pragma warning restore SA1307
 
+    private static int nodeMouseLogCount;
+    private static long nodeMouseLastLogTick;
+
     [SuppressMessage("Microsoft.Maintainability", "CA1502:AvoidExcessiveComplexity", Justification = "Dotnet port with style preservation")]
     internal static void MouseEvent(MOUSEDATA e, int dx, int dy)
     {
@@ -119,6 +122,17 @@ internal static class Event
 
                 Common.SkSend(MousePackage, null, false);
 
+                if (isNodePhoneTarget && e.dwFlags == WM.WM_MOUSEMOVE)
+                {
+                    long nowTick = Common.GetTick();
+                    nodeMouseLogCount++;
+                    if (nodeMouseLogCount <= 5 || nowTick - nodeMouseLastLogTick >= 1000)
+                    {
+                        nodeMouseLastLogTick = nowTick;
+                        Logger.Log($"[NodePhone] MouseEvent sent to Des={MousePackage.Des} rawDx={MousePackage.Md.X} rawDy={MousePackage.Md.Y} e=({e.X},{e.Y})");
+                    }
+                }
+
                 if (MousePackage.Md.dwFlags is WM.WM_LBUTTONUP or WM.WM_RBUTTONUP)
                 {
                     Thread.Sleep(10);
@@ -160,19 +174,20 @@ internal static class Event
 
     internal static void PrepareToSwitchToMachine(ID newDesMachineID, Point desMachineXY)
     {
-        Logger.LogDebug($"PrepareToSwitchToMachine: newDesMachineID = {newDesMachineID}, desMachineXY = {desMachineXY}");
+        string newDesMachineName = MachineStuff.NameFromID(newDesMachineID);
+        bool targetConnected = Common.IsConnectedTo(newDesMachineID);
+        long jumpDelta = Common.GetTick() - MachineStuff.lastJump;
+        Logger.Log($"[NodePhone] PrepareSwitch target={newDesMachineID} name={newDesMachineName} curDes={MachineStuff.desMachineID} connected={targetConnected} nodeTarget={MachineStuff.IsNodePhoneTarget(newDesMachineID)} xy={desMachineXY.X},{desMachineXY.Y} jumpDelta={jumpDelta} curSwitchCnt={MachineStuff.SwitchLocation.Count}");
 
-        if (((Common.GetTick() - MachineStuff.lastJump < 100) && (Common.GetTick() - MachineStuff.lastJump > 0)) || MachineStuff.desMachineID == ID.ALL)
+        if (((jumpDelta < 100) && (jumpDelta > 0)) || MachineStuff.desMachineID == ID.ALL)
         {
-            Logger.LogDebug("PrepareToSwitchToMachine: lastJump");
+            Logger.Log("[NodePhone] PrepareSwitch skipped by lastJump/ALL guard");
             return;
         }
 
         MachineStuff.lastJump = Common.GetTick();
 
-        string newDesMachineName = MachineStuff.NameFromID(newDesMachineID);
-
-        if (!Common.IsConnectedTo(newDesMachineID))
+        if (!targetConnected)
         {
             // Connection lost, cancel switching
             Logger.LogDebug("No active connection found for " + newDesMachineName);
@@ -185,6 +200,8 @@ internal static class Event
             MachineStuff.SwitchLocation.X = desMachineXY.X;
             MachineStuff.SwitchLocation.Y = desMachineXY.Y;
             MachineStuff.SwitchLocation.ResetCount();
+            nodeMouseLogCount = 0;
+            nodeMouseLastLogTick = 0;
             _ = Common.EvSwitch.Set();
 
             // PostMessage(mainForm.Handle, WM_SWITCH, IntPtr.Zero, IntPtr.Zero);

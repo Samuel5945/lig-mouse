@@ -898,6 +898,11 @@ internal static class Common
     private static long totalSendTime;
 #endif
 
+    private static int skSendMissCount;
+    private static long skSendFirstMissTick;
+    private static ID skSendMissDes;
+    private static readonly System.Collections.Generic.Dictionary<ID, long> skSendLastMissLogTick = new System.Collections.Generic.Dictionary<ID, long>();
+
     internal static void SkSend(DATA data, uint? exceptDes, bool includeHandShakingSockets)
     {
         bool connected = false;
@@ -950,13 +955,49 @@ internal static class Common
                     }
                 }
 
-                if (!connected && data.Des != ID.ALL)
+                if (connected)
                 {
-                    Logger.LogDebug("********** No active connection found for the remote machine! **********" + data.Des.ToString());
-
-                    if (data.Des == ID.NONE || MachineStuff.RemoveDeadMachines(data.Des))
+                    skSendMissCount = 0;
+                }
+                else if (data.Des != ID.ALL)
+                {
+                    long nowTick = GetTick();
+                    if (data.Des != skSendMissDes || nowTick - skSendFirstMissTick > 2000)
                     {
-                        // SwitchToMachine(MachineName.Trim());
+                        skSendMissCount = 0;
+                        skSendFirstMissTick = nowTick;
+                        skSendMissDes = data.Des;
+                    }
+
+                    skSendMissCount++;
+                    skSendLastMissLogTick.TryGetValue(data.Des, out long lastLog);
+                    if (data.Type != PackageType.Mouse || nowTick - lastLog > 500)
+                    {
+                        skSendLastMissLogTick[data.Des] = nowTick;
+                        System.Collections.Generic.List<string> sockInfo = new System.Collections.Generic.List<string>();
+                        lock (sk.TcpSocketsLock)
+                        {
+                            if (sk.TcpSockets != null)
+                            {
+                                foreach (TcpSk s in sk.TcpSockets)
+                                {
+                                    if (s != null)
+                                    {
+                                        sockInfo.Add($"{s.MachineName}#{s.MachineId}:{s.Status}:c={s.IsClient}");
+                                    }
+                                }
+                            }
+                        }
+
+                        Logger.Log($"[NodePhone] SkSend no socket for Des={data.Des} type={data.Type} miss={skSendMissCount} socks=[{string.Join("; ", sockInfo)}]");
+                    }
+
+                    // 连续失联超过 1.5 秒才判定真掉线回切，避免切机瞬间旧 socket 交接/单次发送失败把鼠标弹回本机。
+                    bool sustainedMiss = (nowTick - skSendFirstMissTick >= 1500) && (skSendMissCount >= 30 || data.Type != PackageType.Mouse);
+                    if (data.Des == ID.NONE || (sustainedMiss && MachineStuff.RemoveDeadMachines(data.Des)))
+                    {
+                        Logger.Log($"[NodePhone] SkSend triggering fallback to local MachineID due to dead target {data.Des} miss={skSendMissCount}");
+                        skSendMissCount = 0;
                         MachineStuff.NewDesMachineID = DesMachineID = MachineID;
                         MachineStuff.SwitchLocation.X = Event.XY_BY_PIXEL + Event.myLastX;
                         MachineStuff.SwitchLocation.Y = Event.XY_BY_PIXEL + Event.myLastY;

@@ -1609,6 +1609,7 @@ namespace MouseWithoutBorders.Class
 
             if (remoteID != ID.NONE)
             {
+                Logger.Log($"[NodePhone] MainTCPRoutine ended remoteID={remoteID} remote={remoteMachine} isClient={isClient} -> RemoveDeadMachines");
                 _ = MachineStuff.RemoveDeadMachines(remoteID);
             }
         }

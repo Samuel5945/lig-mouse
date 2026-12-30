@@ -229,14 +229,15 @@ object PhoneNodeController {
                         rawVy = y.coerceIn(0, 65535) / 65535f * h
                     }
 
-                    val marginPx = 20f * app.resources.displayMetrics.density
+                    // 必须真正进入屏幕内部一段边距（或停留足够久）才激活越界判定，避免刚滑进来贴边就被弹走
+                    val marginPx = 36f * app.resources.displayMetrics.density
                     if (rawVx in marginPx..(w - marginPx) && rawVy in marginPx..(h - marginPx)) armed = true
-                    if (now - activatedAt > 1600L) armed = true
+                    if (now - activatedAt > 1500L) armed = true
 
                     if (leftDown) {
                         rawVx = rawVx.coerceIn(1f, w - 2f)
                         rawVy = rawVy.coerceIn(1f, h - 2f)
-                    } else if (armed && now - lastSwitchAt > 350L) {
+                    } else if (armed && now - lastSwitchAt > 350L && now - activatedAt > 900L) {
                         val dir = when {
                             rawVx <= 0f -> PhoneNodeHub.DIR_LEFT
                             rawVx >= w -> PhoneNodeHub.DIR_RIGHT
@@ -336,10 +337,10 @@ object PhoneNodeController {
                 }
                 return
             }
-            overlay?.updatePosition(vx, vy)
             if (becameActive) {
                 overlay?.show(vx, vy)
             }
+            overlay?.updatePosition(vx, vy)
         }
 
         if (becameActive || doLDown) {
@@ -373,7 +374,7 @@ object PhoneNodeController {
         }
         if (wheelNotches != 0f) a11y.scroll(wheelNotches)
         if (noNeighborHint) {
-            mainHandler.post { PhoneNodeHub.statusText = "该方向暂无相邻槽位，可在电脑矩阵页调整布局" }
+            mainHandler.post { PhoneNodeHub.statusText = "该方向无相邻设备，光标停在边缘（向有设备的方向滑可切走）" }
         }
     }
 

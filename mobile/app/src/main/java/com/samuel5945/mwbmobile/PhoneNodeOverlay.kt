@@ -74,7 +74,8 @@ class PhoneNodeOverlay(private val context: Context) {
             params = p
             try {
                 windowManager.addView(v, p)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.e("PhoneNodeOverlay", "addView failed", e)
                 view = null
                 params = null
                 return@post

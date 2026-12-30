@@ -223,7 +223,7 @@ object PhoneNodeHub {
         }
     }
 
-    /** 根据矩阵布局计算某方向相邻目标（找不到或坐标名未学到时回退到最近一台控制本机的 PC）。 */
+    /** 根据矩阵布局计算某方向相邻目标；该方向无相邻槽位或目标 machineId 未学到时返回 null（停在边缘，不乱弹回电脑）。 */
     fun resolveNeighbor(dir: Int, fallbackId: Int, fallbackName: String): NeighborTarget? {
         var targetName: String? = null
         var targetId = 0
@@ -232,20 +232,24 @@ object PhoneNodeHub {
             val mySlot = slots.indexOfFirst { it != null && it.equals(myName, ignoreCase = true) }
             if (mySlot in 0..3) {
                 val tSlot: Int = if (oneRow) {
-                    val step = if (dir == DIR_LEFT || dir == DIR_UP) -1 else 1
-                    var found = -1
-                    for (k in 1..3) {
-                        val raw = mySlot + step * k
-                        val idx = if (circle) raw.mod(4) else {
-                            if (raw !in 0..3) continue else raw
+                    if (dir == DIR_UP || dir == DIR_DOWN) {
+                        -1
+                    } else {
+                        val step = if (dir == DIR_LEFT) -1 else 1
+                        var found = -1
+                        for (k in 1..3) {
+                            val raw = mySlot + step * k
+                            val idx = if (circle) raw.mod(4) else {
+                                if (raw !in 0..3) continue else raw
+                            }
+                            val candidate = slots[idx]
+                            if (!candidate.isNullOrBlank()) {
+                                found = idx
+                                break
+                            }
                         }
-                        val candidate = slots[idx]
-                        if (!candidate.isNullOrBlank()) {
-                            found = idx
-                            break
-                        }
+                        found
                     }
-                    found
                 } else {
                     val row = mySlot / 2
                     val col = mySlot % 2
@@ -281,11 +285,9 @@ object PhoneNodeHub {
             targetId = nameToId[targetName.lowercase()] ?: 0
         }
 
-        // 相邻槽不是当前已知邻居（如矩阵未满或名字尚未学到），且本方向没有槽位邻居时，回退到最近控制端
+        // 只按真实矩阵槽位切机：该方向没有相邻槽（或还没学到对方 machineId）时返回 null，
+        // 让光标停在屏幕内边缘，绝不兜底退回最近控制端——否则推到空白方向就会瞬间弹回电脑。
         if (targetId == 0 || targetId == myMachineId) {
-            if (fallbackId != 0 && fallbackId != myMachineId) {
-                return NeighborTarget(fallbackName, fallbackId, dir)
-            }
             return null
         }
         return NeighborTarget(targetName!!, targetId, dir)
