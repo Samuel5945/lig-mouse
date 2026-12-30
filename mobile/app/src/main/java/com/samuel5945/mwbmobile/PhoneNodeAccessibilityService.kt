@@ -29,8 +29,14 @@ class PhoneNodeAccessibilityService : AccessibilityService() {
         fun isReady(): Boolean = instance != null
     }
 
+    /** onServiceConnected 已回调、系统确认手势能力可用（ColorOS 可能延迟/漏回调）。 */
+    @Volatile
+    var serviceConnected: Boolean = false
+        private set
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val density by lazy { resources.displayMetrics.density }
+    private var lastRejectNoticeAt = 0L
 
     // ---- 以下字段仅在主线程访问 ----
     private var inFlight = false
@@ -90,6 +96,7 @@ class PhoneNodeAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        serviceConnected = true
         PhoneNodeHub.init(this)
         PhoneNodeHub.refreshPermissions()
         // 被控节点模式开启时，无障碍服务上线即自动连入电脑矩阵（进程冷启动无需先打开界面）。
@@ -107,7 +114,10 @@ class PhoneNodeAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         mainHandler.post { cancelAllInternal() }
         // 系统重绑时新实例可能先回调 onServiceConnected；旧实例不能误清掉新实例。
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            serviceConnected = false
+        }
         PhoneNodeHub.refreshPermissions()
         super.onDestroy()
     }
@@ -386,13 +396,14 @@ class PhoneNodeAccessibilityService : AccessibilityService() {
     }
 
     private fun startTap(x: Float, y: Float) {
-        val p = Path().apply { moveTo(x, y) }
-        dispatchTracked(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0L, 50L)).build(), 50L)
+        // 部分 OEM 对只有 moveTo 的退化 Path 不触发点击：补一个极小 lineTo 保证路径非退化。
+        val p = Path().apply { moveTo(x, y); lineTo(x + 0.5f, y) }
+        dispatchTracked(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0L, 50L)).build(), 50L, retryLeft = 1)
     }
 
     private fun startLongPress(x: Float, y: Float) {
-        val p = Path().apply { moveTo(x, y) }
-        dispatchTracked(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0L, 500L)).build(), 500L)
+        val p = Path().apply { moveTo(x, y); lineTo(x + 0.5f, y) }
+        dispatchTracked(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0L, 500L)).build(), 500L, retryLeft = 1)
     }
 
     private fun startScroll(x: Float, y: Float, notches: Float) {
@@ -403,10 +414,10 @@ class PhoneNodeAccessibilityService : AccessibilityService() {
         val startY = (y - dy * 0.5f).coerceIn(10f, h - 10f)
         val endY = (y + dy * 0.5f).coerceIn(10f, h - 10f)
         val p = Path().apply { moveTo(x, startY); lineTo(x, endY) }
-        dispatchTracked(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0L, 90L)).build(), 90L)
+        dispatchTracked(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0L, 90L)).build(), 90L, retryLeft = 1)
     }
 
-    private fun dispatchTracked(desc: GestureDescription, durationMs: Long) {
+    private fun dispatchTracked(desc: GestureDescription, durationMs: Long, retryLeft: Int = 0) {
         inFlight = true
         val g = ++flightGen
         lastDispatchAt = System.currentTimeMillis()
@@ -414,13 +425,30 @@ class PhoneNodeAccessibilityService : AccessibilityService() {
             override fun onCompleted(gestureDescription: GestureDescription?) { finishFlight(g) }
             override fun onCancelled(gestureDescription: GestureDescription?) { finishFlight(g) }
         }
+        var err: Throwable? = null
         val accepted = try {
             dispatchGesture(desc, cb, null)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            err = e
             false
         }
         if (!accepted) {
             finishFlight(g)
+            android.util.Log.e("PhoneNodeA11y", "dispatchGesture rejected (retryLeft=$retryLeft, connected=$serviceConnected)", err)
+            if (retryLeft > 0) {
+                mainHandler.postDelayed({ dispatchTracked(desc, durationMs, retryLeft - 1) }, 80L)
+            } else {
+                val now = System.currentTimeMillis()
+                if (now - lastRejectNoticeAt > 3000L) {
+                    lastRejectNoticeAt = now
+                    mainHandler.post {
+                        PhoneNodeHub.statusText = t(
+                            "系统拒绝了点击/手势注入：请到系统设置关闭再重新开启「无界鼠标」无障碍服务",
+                            "Gesture injection rejected: toggle the accessibility service off/on in system settings",
+                        )
+                    }
+                }
+            }
             return
         }
         mainHandler.postDelayed({ finishFlight(g) }, (durationMs + 180L).coerceAtLeast(120L))
