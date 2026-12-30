@@ -217,6 +217,10 @@ namespace MouseWithoutBorders.Class
             hookCallbackMouseData.Y = Math.Clamp(hookCallbackMouseData.Y, pb.Top, maxY);
         }
 
+        private static Point lastNodeRawPt = new Point();
+        private static bool lastNodeRawPtValid = false;
+        private static ID lastNodeTrackTargetId = ID.NONE;
+
         private int MouseHookProc(int nCode, int wParam, IntPtr lParam)
         {
             int rv = 1, dx = 0, dy = 0;
@@ -308,8 +312,34 @@ namespace MouseWithoutBorders.Class
                             }
                             else
                             {
-                                dx = mouseHookStruct.Pt.x - Common.LastPos.X;
-                                dy = mouseHookStruct.Pt.y - Common.LastPos.Y;
+                                if (nodePhoneTarget)
+                                {
+                                    // 节点手机相对位移必须用「本帧 Pt - 上帧 Pt」：
+                                    // Common.LastPos 在 HideMouseCursor 后停在屏幕中心，而首帧 Pt 在屏幕边缘，
+                                    // 用 Pt-LastPos 会算出上千像素跳变，把手机上光标本机第一帧就推出屏幕右边缘。
+                                    ID curTargetId = MachineStuff.desMachineID;
+                                    if (curTargetId != lastNodeTrackTargetId)
+                                    {
+                                        lastNodeTrackTargetId = curTargetId;
+                                        lastNodeRawPtValid = false;
+                                    }
+
+                                    Point rawPt = new Point(mouseHookStruct.Pt.x, mouseHookStruct.Pt.y);
+                                    if (!lastNodeRawPtValid)
+                                    {
+                                        lastNodeRawPt = rawPt;
+                                        lastNodeRawPtValid = true;
+                                    }
+
+                                    dx = Math.Clamp(rawPt.X - lastNodeRawPt.X, -250, 250);
+                                    dy = Math.Clamp(rawPt.Y - lastNodeRawPt.Y, -250, 250);
+                                    lastNodeRawPt = rawPt;
+                                }
+                                else
+                                {
+                                    dx = mouseHookStruct.Pt.x - Common.LastPos.X;
+                                    dy = mouseHookStruct.Pt.y - Common.LastPos.Y;
+                                }
 
                                 // 先把基数夹回主屏再累加。虚拟光标代表的是被控机上的指针，
                                 // 只在主屏范围内活动；起点若来自副屏（切走时物理指针停在扩展屏上），
