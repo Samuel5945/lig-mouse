@@ -68,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.core.view.WindowCompat
@@ -428,6 +429,7 @@ fun StagedConnectScreen(
                 color = MwbColors.Surface,
                 modifier = Modifier
                     .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable {
                         val next = if (I18n.isEn()) "zh" else "en"
                         I18n.pref = next
@@ -455,7 +457,10 @@ fun StagedConnectScreen(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (selected) MwbColors.Accent.copy(alpha = 0.2f) else Color.Transparent,
-                        modifier = Modifier.weight(1f).clickable { nodeSetup = targetMode },
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { nodeSetup = targetMode },
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -1090,7 +1095,10 @@ fun TouchpadScreen(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            IconButton(onClick = { showDisconnectConfirm = true }, modifier = Modifier.size(40.dp)) {
+            IconButton(
+                onClick = { showDisconnectConfirm = true },
+                modifier = Modifier.size(40.dp).clip(CircleShape),
+            ) {
                 Text("×", fontSize = 23.sp, color = MwbColors.TextMuted)
             }
         }
@@ -1131,6 +1139,7 @@ fun TouchpadScreen(
                             color = MwbColors.SurfaceVariant,
                             modifier = Modifier
                                 .heightIn(min = 30.dp)
+                                .clip(RoundedCornerShape(50))
                                 .clickable { showNodeSettings = true },
                         ) {
                             Row(
@@ -1273,7 +1282,7 @@ fun TouchpadScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 ) {
-                    IconButton(onClick = { pickAttachment.launch("*/*") }) {
+                    IconButton(onClick = { pickAttachment.launch("*/*") }, modifier = Modifier.clip(CircleShape)) {
                         Box(
                             modifier = Modifier.size(32.dp).background(MwbColors.SurfaceVariant, CircleShape),
                             contentAlignment = Alignment.Center,
@@ -1322,6 +1331,7 @@ fun TouchpadScreen(
                                 if (inputValue.text.isNotEmpty()) MwbColors.Accent else MwbColors.SurfaceVariant,
                                 CircleShape,
                             )
+                            .clip(CircleShape)
                             .clickable(enabled = inputValue.text.isNotEmpty()) { sendNow() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1789,6 +1799,7 @@ fun TouchpadSurface(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(12.dp)
+                    .clip(RoundedCornerShape(50))
                     .clickable(enabled = onTargetClick != null) { onTargetClick?.invoke() },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -1854,6 +1865,7 @@ fun TouchpadSurface(
                 .size(36.dp)
                 .background(MwbColors.SurfaceDeep, CircleShape)
                 .border(1.dp, MwbColors.BorderStrong, CircleShape)
+                .clip(CircleShape)
                 .clickable { onShowHelp?.invoke() },
         ) {
             Text("?", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MwbColors.AccentSoft)

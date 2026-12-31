@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -243,6 +244,7 @@ fun MatrixLayoutGrid(
             border = BorderStroke(1.dp, borderColor),
             modifier = cellModifier
                 .heightIn(min = if (compact) 72.dp else 82.dp)
+                .clip(RoundedCornerShape(MwbRadius.Control))
                 .then(
                     if (clickable) {
                         Modifier.clickable {
