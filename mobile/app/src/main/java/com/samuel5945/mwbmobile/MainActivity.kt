@@ -1048,7 +1048,7 @@ fun TouchpadScreen(
             .background(MwbColors.Bg)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        // 顶栏：默认只保留当前目标和在线状态；矩阵与断开均为按需操作。
+        // 顶栏：只保留当前目标和在线状态；断开按钮独占右上角，矩阵入口在触控区左上角的电脑名胶囊。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1085,31 +1085,11 @@ fun TouchpadScreen(
                     },
                     fontSize = 11.sp,
                     color = if (nodeHub.isActive) MwbColors.AccentSoft else if (connectedCount > 0) MwbColors.SuccessSoft else MwbColors.Warning,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MwbColors.Surface,
-                border = BorderStroke(1.dp, MwbColors.Border),
-                modifier = Modifier
-                    .heightIn(min = 40.dp)
-                    .clickable {
-                        if (nodeHub.isActive && !remotePanelExpanded) {
-                            remotePanelExpanded = true
-                        } else {
-                            showMatrix = !showMatrix
-                        }
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                    Text(
-                        if (nodeHub.isActive && !remotePanelExpanded) t("遥控", "Remote")
-                        else if (showMatrix) t("收起", "Hide") else t("布局", "Layout"),
-                        fontSize = 12.sp,
-                        color = MwbColors.AccentSoft,
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.width(8.dp))
             IconButton(onClick = { showDisconnectConfirm = true }, modifier = Modifier.size(40.dp)) {
                 Text("×", fontSize = 23.sp, color = MwbColors.TextMuted)
             }
@@ -1217,6 +1197,8 @@ fun TouchpadScreen(
             TouchpadSurface(
                 sender = sender,
                 targetName = currentTargetName,
+                layoutExpanded = showMatrix,
+                onTargetClick = { showMatrix = !showMatrix },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -1654,6 +1636,8 @@ fun TouchpadSurface(
     sender: InputSender,
     modifier: Modifier = Modifier,
     targetName: String? = null,
+    layoutExpanded: Boolean = false,
+    onTargetClick: (() -> Unit)? = null,
     onShowHelp: (() -> Unit)? = null,
 ) {
     val handler = remember { Handler(Looper.getMainLooper()) }
@@ -1797,12 +1781,15 @@ fun TouchpadSurface(
             }
         }
 
-        // 当前控制目标直接放在触控区，减少抬头核对。
+        // 当前控制目标直接放在触控区，减少抬头核对；点这个胶囊展开/收起矩阵布局。
         if (!targetName.isNullOrBlank()) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MwbColors.SurfaceDeep.copy(alpha = 0.82f),
-                modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+                    .clickable(enabled = onTargetClick != null) { onTargetClick?.invoke() },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Box(modifier = Modifier.size(6.dp).background(MwbColors.Success, CircleShape))
@@ -1814,6 +1801,14 @@ fun TouchpadSurface(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (onTargetClick != null) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            if (layoutExpanded) "▴" else "▾",
+                            fontSize = 10.sp,
+                            color = MwbColors.AccentSoft,
+                        )
+                    }
                 }
             }
         }
