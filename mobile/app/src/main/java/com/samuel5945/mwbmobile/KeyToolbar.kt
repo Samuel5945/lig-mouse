@@ -97,15 +97,17 @@ data class KeyButton(
 }
 
 private val KEY_DEFS: List<KeyButton> = listOf(
-    // 原有 15 个
-    KeyButton("cut", "剪切", "Cut", "Ctrl+X") { it.ctrlPlus(MwbProtocol.VK_X) },
+    // 默认排在最前的 5 个最常用键：Esc · 复制 · 粘贴 · 退格 · 回车
+    KeyButton("esc", "Esc", "Esc", "Escape") { it.tapKey(MwbProtocol.VK_ESCAPE, false) },
     KeyButton("copy", "复制", "Copy", "Ctrl+C") { it.ctrlPlus(MwbProtocol.VK_C) },
     KeyButton("paste", "粘贴", "Paste", "Ctrl+V") { it.ctrlPlus(MwbProtocol.VK_V) },
-    KeyButton("selectAll", "全选", "Select all", "Ctrl+A") { it.ctrlPlus(MwbProtocol.VK_A) },
-    KeyButton("esc", "Esc", "Esc", "Escape") { it.tapKey(MwbProtocol.VK_ESCAPE, false) },
-    KeyButton("del", "Del", "Del", "Delete") { it.tapKey(MwbProtocol.VK_DELETE, true) },
-    KeyButton("enter", "⏎", "⏎", "Enter") { it.tapKey(MwbProtocol.VK_RETURN, false) },
     KeyButton("backspace", "⌫", "⌫", "Backspace") { it.tapKey(MwbProtocol.VK_BACK, false) },
+    KeyButton("enter", "⏎", "⏎", "Enter") { it.tapKey(MwbProtocol.VK_RETURN, false) },
+
+    // 其余编辑 / 导航键
+    KeyButton("cut", "剪切", "Cut", "Ctrl+X") { it.ctrlPlus(MwbProtocol.VK_X) },
+    KeyButton("selectAll", "全选", "Select all", "Ctrl+A") { it.ctrlPlus(MwbProtocol.VK_A) },
+    KeyButton("del", "Del", "Del", "Delete") { it.tapKey(MwbProtocol.VK_DELETE, true) },
     KeyButton("home", "Home", "Home", "Home") { it.tapKey(MwbProtocol.VK_HOME, true) },
     KeyButton("end", "End", "End", "End") { it.tapKey(MwbProtocol.VK_END, true) },
     KeyButton("tab", "Tab", "Tab", "Tab") { it.tapKey(MwbProtocol.VK_TAB, false) },
