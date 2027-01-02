@@ -1,8 +1,12 @@
 package com.samuel5945.mwbmobile
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,15 +32,37 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeout
 
 /**
  * 全局统一设计 Token：深蓝灰底 + 单一品牌蓝主色，状态色只表达状态（绿=在线、琥珀=待处理、红=失败）。
@@ -142,9 +169,57 @@ private fun slotPositionLabel(index: Int, oneRow: Boolean): String = if (oneRow)
 }
 
 /**
+ * 长按格子拖动换位的手势（与快捷栏 KeyToolbar 同一套 Initial pass 纪律）：
+ * - 长按前移动超过 touchSlop 或抬手都不消费事件，横向滚动与点按照常工作；
+ * - 长按成立后接管指针并消费后续事件，抬手事件也被消费，不会误触发点击切机/进设置。
+ */
+private suspend fun PointerInputScope.detectGridReorderDrag(
+    onDragStart: (Offset) -> Boolean,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+) {
+    val touchSlop = viewConfiguration.touchSlop
+    val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val downPos = down.position
+        var longPressed = false
+        try {
+            withTimeout(longPressTimeout) {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.changedToUpIgnoreConsumed()) break
+                    if ((change.position - downPos).getDistance() > touchSlop) break
+                }
+            }
+        } catch (_: PointerEventTimeoutCancellationException) {
+            longPressed = true
+        }
+        if (!longPressed) return@awaitEachGesture
+        if (!onDragStart(downPos)) return@awaitEachGesture
+        try {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed || change.changedToUpIgnoreConsumed()) {
+                    change.consume()
+                    break
+                }
+                onDrag(change.position)
+                change.consume()
+            }
+        } finally {
+            onDragEnd()
+        }
+    }
+}
+
+/**
  * 结构化矩阵缩略图（2×2 或 1×4），替代调试字符串 matrixText。
  * - 本机被控槽位：显示被控状态（正在被控 / 已就绪 / 待授权 / 未开启），点击可进被控设置。
  * - 电脑槽位：显示「当前目标」或「电脑」，提供 onSelectPc 时可点击切换遥控目标。
+ * - 长按任意非空格子拖动：手指进入其他槽位即换位，松手后通过 onSlotsReordered 回写本机与电脑。
  */
 @Composable
 fun MatrixLayoutGrid(
@@ -156,20 +231,75 @@ fun MatrixLayoutGrid(
     onSelectPc: ((machineId: Int) -> Unit)? = null,
     onPhoneSlotClick: (() -> Unit)? = null,
     compact: Boolean = false,
+    onSlotsReordered: ((List<String?>, Boolean) -> Unit)? = { s, o -> PhoneNodeHub.reorderMatrixSlots(s, o) },
 ) {
     val hub = PhoneNodeHub
     // 显式订阅矩阵连接状态与开关，保证状态点随连接/权限刷新
     val connected = MwbMatrixHub.anyWorking
     val selfName = hub.myName
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
 
     val normalized: List<String?> = List(4) { i -> slots.getOrNull(i)?.trim()?.takeIf { it.isNotEmpty() } }
 
+    // workSlots 在拖动期间作为实时换位缓冲；未拖动时跟随外部 matrixSlots 同步
+    var workSlots by remember { mutableStateOf(normalized) }
+    var dragIndex by remember { mutableStateOf<Int?>(null) }
+    var lastDragEndAt by remember { mutableStateOf(0L) }
+    var dragFingerInRoot by remember { mutableStateOf(Offset.Zero) }
+    var grabOffsetInCell by remember { mutableStateOf(Offset.Zero) }
+    var rootTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+    var rootWidthPx by remember { mutableStateOf(0f) }
+    val cellRects = remember { mutableStateMapOf<Int, Rect>() }
+
+    LaunchedEffect(normalized) {
+        if (dragIndex == null) workSlots = normalized
+    }
+
+    fun trySwapUnderFinger() {
+        val from = dragIndex ?: return
+        val target = cellRects.entries.firstOrNull { it.value.contains(dragFingerInRoot) }?.key ?: return
+        if (target == from) return
+        val next = workSlots.toMutableList()
+        val tmp = next[from]
+        next[from] = next[target]
+        next[target] = tmp
+        workSlots = next
+        dragIndex = target
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    // 1×4 横向滚动容器：拖动到左右边缘时自动滚动，并滚动后立刻按新槽位再判一次换位
+    LaunchedEffect(dragIndex, oneRow) {
+        val edgePx = with(density) { 48.dp.toPx() }
+        while (isActive && dragIndex != null && oneRow) {
+            val w = rootWidthPx
+            val x = dragFingerInRoot.x
+            val step = when {
+                w <= 0f -> 0f
+                x in 0f..edgePx && scrollState.canScrollBackward ->
+                    -((edgePx - x) / edgePx).coerceIn(0.2f, 1f) * 14f
+                x in (w - edgePx)..w && scrollState.canScrollForward ->
+                    ((x - (w - edgePx)) / edgePx).coerceIn(0.2f, 1f) * 14f
+                else -> 0f
+            }
+            if (step != 0f) {
+                scrollState.scrollBy(step)
+                trySwapUnderFinger()
+            }
+            delay(16)
+        }
+    }
+
     @Composable
     fun Cell(index: Int, cellModifier: Modifier) {
-        val name = normalized[index]
+        val displayList = if (dragIndex != null) workSlots else normalized
+        val name = displayList.getOrNull(index)
         val isSelfPhone = name != null && selfName.isNotBlank() && name.equals(selfName, ignoreCase = true)
         val resolvedId = if (name != null && !isSelfPhone) machineIdForName(name) else 0
         val isCurrentPc = resolvedId != 0 && resolvedId == currentTargetId
+        val isDraggingThis = dragIndex == index
 
         val cellBg: Color
         val borderColor: Color
@@ -240,14 +370,33 @@ fun MatrixLayoutGrid(
 
         Surface(
             shape = RoundedCornerShape(MwbRadius.Control),
-            color = cellBg,
-            border = BorderStroke(1.dp, borderColor),
+            color = if (isDraggingThis) MwbColors.SurfaceVariant else cellBg,
+            border = BorderStroke(if (isDraggingThis) 1.5.dp else 1.dp, if (isDraggingThis) MwbColors.Accent else borderColor),
             modifier = cellModifier
+                .onGloballyPositioned { coords ->
+                    cellRects[index] = coords.boundsInRoot().translate(
+                        Offset(-rootTopLeftInRoot.x, -rootTopLeftInRoot.y),
+                    )
+                }
+                .zIndex(if (isDraggingThis) 1f else 0f)
+                .graphicsLayer {
+                    if (isDraggingThis) {
+                        val r = cellRects[index]
+                        if (r != null) {
+                            translationX = (dragFingerInRoot.x - grabOffsetInCell.x) - r.left
+                            translationY = (dragFingerInRoot.y - grabOffsetInCell.y) - r.top
+                        }
+                        scaleX = 1.04f
+                        scaleY = 1.04f
+                        alpha = 0.97f
+                    }
+                }
                 .heightIn(min = if (compact) 72.dp else 82.dp)
                 .clip(RoundedCornerShape(MwbRadius.Control))
                 .then(
                     if (clickable) {
                         Modifier.clickable {
+                            if (SystemClock.uptimeMillis() - lastDragEndAt < 350) return@clickable
                             if (isSelfPhone) onPhoneSlotClick?.invoke()
                             else if (resolvedId != 0) onSelectPc?.invoke(resolvedId)
                         }
@@ -301,35 +450,87 @@ fun MatrixLayoutGrid(
         }
     }
 
-    if (oneRow) {
-        // 1×4 保留真实左右顺序，但卡片给足可读宽度并横向滑动，避免 4 张窄卡把名字全部截成省略号。
-        val scrollState = rememberScrollState()
-        val density = LocalDensity.current
-        val selfIndex = normalized.indexOfFirst { it != null && it.equals(selfName, ignoreCase = true) }
-        LaunchedEffect(selfIndex, oneRow) {
-            if (selfIndex >= 0) {
-                val targetIndex = (selfIndex - 1).coerceIn(0, 3)
-                scrollState.animateScrollTo(with(density) { (targetIndex * 138).dp.toPx().toInt() })
-            }
-        }
-        Row(
-            modifier = modifier.fillMaxWidth().horizontalScroll(scrollState),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { coords ->
+                    rootTopLeftInRoot = coords.boundsInRoot().topLeft
+                    rootWidthPx = coords.size.width.toFloat()
+                }
+                .pointerInput(oneRow, onSlotsReordered != null) {
+                    detectGridReorderDrag(
+                        onDragStart = { pos ->
+                            if (onSlotsReordered == null) return@detectGridReorderDrag false
+                            val hit = cellRects.entries.firstOrNull { it.value.contains(pos) }?.key
+                                ?: return@detectGridReorderDrag false
+                            if (workSlots.getOrNull(hit).isNullOrBlank()) return@detectGridReorderDrag false
+                            val r = cellRects[hit] ?: return@detectGridReorderDrag false
+                            grabOffsetInCell = Offset(pos.x - r.left, pos.y - r.top)
+                            dragFingerInRoot = pos
+                            dragIndex = hit
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            true
+                        },
+                        onDrag = { pos ->
+                            if (dragIndex != null) {
+                                dragFingerInRoot = pos
+                                trySwapUnderFinger()
+                            }
+                        },
+                        onDragEnd = {
+                            val endIdx = dragIndex
+                            if (endIdx != null) {
+                                val result = workSlots.toList()
+                                dragIndex = null
+                                lastDragEndAt = SystemClock.uptimeMillis()
+                                if (result != normalized) {
+                                    workSlots = result
+                                    onSlotsReordered?.invoke(result, oneRow)
+                                }
+                            }
+                        },
+                    )
+                },
         ) {
-            for (i in 0..3) {
-                Cell(i, Modifier.width(132.dp))
+            if (oneRow) {
+                // 1×4 保留真实左右顺序，但卡片给足可读宽度并横向滑动，避免 4 张窄卡把名字全部截成省略号。
+                val selfIndex = normalized.indexOfFirst { it != null && it.equals(selfName, ignoreCase = true) }
+                LaunchedEffect(selfIndex, oneRow) {
+                    if (selfIndex >= 0 && dragIndex == null) {
+                        val targetIndex = (selfIndex - 1).coerceIn(0, 3)
+                        scrollState.animateScrollTo(with(density) { (targetIndex * 138).dp.toPx().toInt() })
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (i in 0..3) {
+                        Cell(i, Modifier.width(132.dp))
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Cell(0, Modifier.weight(1f))
+                        Cell(1, Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Cell(2, Modifier.weight(1f))
+                        Cell(3, Modifier.weight(1f))
+                    }
+                }
             }
         }
-    } else {
-        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Cell(0, Modifier.weight(1f))
-                Cell(1, Modifier.weight(1f))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Cell(2, Modifier.weight(1f))
-                Cell(3, Modifier.weight(1f))
-            }
+        if (onSlotsReordered != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                t("长按格子拖动换位 · 松手自动同步到电脑", "Hold & drag to swap · syncs on release"),
+                fontSize = 10.sp,
+                color = MwbColors.TextMuted,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

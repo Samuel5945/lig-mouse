@@ -268,11 +268,25 @@ internal static class WebUiApi
         {
             string name = (i < slots.Length ? slots[i] : string.Empty)?.Trim() ?? string.Empty;
 
-            // 被控节点手机槽位保护：名字来自手机心跳同步，不能被手改覆盖；只允许保留原值或清空移出。
+            // 被控节点手机槽位保护：名字不能被手改覆盖，允许清空移出，也允许整体拖到别的槽位（排列换位）。
+            // 只要该手机名仍出现在提交的槽位列表里，就不强制拉回旧槽——否则拖动交换两格会把手机顶丢。
             if (i < current.Length && PhoneRegistry.IsNodePhone(current[i])
                 && name.Length > 0 && !name.Equals(current[i], StringComparison.OrdinalIgnoreCase))
             {
-                name = current[i];
+                string phoneName = current[i].Trim();
+                bool phoneMovedElsewhere = false;
+                for (int k = 0; k < slots.Length; k++)
+                {
+                    if ((slots[k]?.Trim() ?? string.Empty).Equals(phoneName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        phoneMovedElsewhere = true;
+                        break;
+                    }
+                }
+                if (!phoneMovedElsewhere)
+                {
+                    name = current[i];
+                }
             }
 
             if (name.Length > 0 && !seen.Add(name))

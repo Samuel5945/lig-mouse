@@ -1173,6 +1173,10 @@ fun TouchpadScreen(
                         onSelectPc = { id -> onSwitchMachine(id) },
                         onPhoneSlotClick = { showNodeSettings = true },
                         compact = true,
+                        // 电脑尚未下发真实矩阵时兜底展示的是电脑标签，不能当槽位机器名回写
+                        onSlotsReordered = if (nodeHub.matrixSlots.any { !it.isNullOrBlank() }) {
+                            { newSlots, oneR -> nodeHub.reorderMatrixSlots(newSlots, oneR) }
+                        } else null,
                     )
                 }
             }

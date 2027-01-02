@@ -210,6 +210,23 @@ object PhoneNodeHub {
         return nameToId[name.trim().lowercase()] ?: 0
     }
 
+    /**
+     * 手机端拖动矩阵格子换位：先立即更新本机槽位（跨屏相邻关系 resolveNeighbor 与 UI 即时生效），
+     * 再把新顺序回发给所有已连接电脑落盘同步；电脑后续下发的 Matrix 包也会带这套新顺序。
+     */
+    fun reorderMatrixSlots(newSlots: List<String?>, oneRowFlag: Boolean) {
+        if (newSlots.size != 4) return
+        val ordered = newSlots.map { it?.trim()?.takeIf { s -> s.isNotEmpty() } }
+        val circleFlag = synchronized(stateLock) {
+            for (i in 0 until 4) slots[i] = ordered[i]
+            oneRow = oneRowFlag
+            circle
+        }
+        updateMatrixText()
+        val synced = MwbMatrixHub.matrix?.broadcastMatrixLayout(ordered, oneRowFlag, circleFlag) ?: false
+        android.util.Log.i("PhoneNodeHub", "matrix reordered from phone (syncedToPc=$synced): ${ordered.joinToString(",")}")
+    }
+
     fun onDisconnect() {
         PhoneNodeController.deactivate()
         nameToId.clear()

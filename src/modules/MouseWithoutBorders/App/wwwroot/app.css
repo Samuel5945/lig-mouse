@@ -454,6 +454,20 @@ input { font: inherit; }
   text-align: center;
   word-break: break-all;
   background: var(--input-bg);
+  cursor: grab;
+  user-select: none;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.mp-cell.dragging {
+  opacity: 0.38;
+  cursor: grabbing;
+}
+
+.mp-cell.drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  transform: translateY(-1px);
 }
 
 .mp-cell.local {

@@ -173,6 +173,19 @@ class MwbMatrix(
         return conns.firstOrNull { it.state == MwbConnection.State.CONNECTED }
     }
 
+    /** 把调整后的矩阵槽位顺序发给所有已连接的电脑（电脑各自落盘并经矩阵广播收敛到全网）。 */
+    fun broadcastMatrixLayout(slots: List<String?>, oneRow: Boolean, circle: Boolean): Boolean {
+        val conns = synchronized(connectionsLock) { connections.toList() }
+            .filter { it.state == MwbConnection.State.CONNECTED }
+        var anySent = false
+        for (c in conns) {
+            if (c.sendMatrixLayout(slots, oneRow, circle)) {
+                anySent = true
+            }
+        }
+        return anySent
+    }
+
     private fun nodeTargetById(id: Int): NodeTarget? = synchronized(nodeTargetsLock) { nodeTargets[id] }
 
     /** 登记已检索到/已知的被控安卓节点（按 machineId 合并），供矩阵槽位解析与切换选择。 */

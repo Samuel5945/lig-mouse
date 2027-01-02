@@ -121,7 +121,8 @@ const DICT = {
   segRow: ["单行排列 1×4", "Single row 1×4"],
   segGrid: ["2×2 排列", "2×2 grid"],
   previewCard: ["布局预览", "Layout preview"],
-  previewSub: ["高亮的是本机；带设备图标的格子是被控安卓设备，鼠标滑向对应方向的屏幕边缘即可进入。", "Highlighted is this PC; device icons are controlled Android devices. Push the mouse toward their edge to enter."],
+  previewSub: ["高亮的是本机；带设备图标的格子是被控安卓设备。直接拖动格子交换位置，松手即生效并同步到各设备。", "Highlighted is this PC; device icons are controlled Android devices. Drag cells to swap positions — applied and synced on drop."],
+  previewDragTip: ["拖到另一格上松手即可交换位置", "Drop onto another cell to swap positions"],
   slotsCard: ["电脑与设备名称", "Machine names"],
   slotsSub: ["按位置填入电脑的机器名，留空表示这个位置不用。被控安卓设备的格子由设备自动同步，名称不可手改，可移出腾出位置。", "Enter PC names by position; leave a slot blank to skip it. Controlled Android slots are synced from the device and can only be removed."],
   slot: ["位置 ", "Slot "],
@@ -697,6 +698,24 @@ async function reloadLayout() {
   loadLayoutFromSettings();
 }
 
+let previewDragIndex = null;
+
+function clearPreviewDragStyles() {
+  if (!refs.matrixPreview) { return; }
+  refs.matrixPreview.querySelectorAll(".mp-cell.dragging, .mp-cell.drag-over").forEach((c) => {
+    c.classList.remove("dragging", "drag-over");
+  });
+}
+
+function swapPreviewSlots(from, to) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= 4 || to < 0 || to >= 4 || from === to) { return; }
+  const tmp = refs.slotInputs[from].value;
+  refs.slotInputs[from].value = refs.slotInputs[to].value;
+  refs.slotInputs[to].value = tmp;
+  refreshMatrixPreview();
+  applyLayout();
+}
+
 function refreshMatrixPreview() {
   const local = (state.machineName || "").trim().toLowerCase();
   refs.matrixPreview.className = "matrix-preview " + (refs.layoutSeg.children[0].classList.contains("active") ? "one-row" : "two-by-two");
@@ -704,7 +723,7 @@ function refreshMatrixPreview() {
   for (let i = 0; i < 4; i++) {
     const name = (refs.slotInputs[i].value || "").trim();
     const kind = slotTypeAt(i);
-    const cell = el("div", { class: "mp-cell" });
+    const cell = el("div", { class: "mp-cell", draggable: "true", title: t(DICT.previewDragTip) });
     if (!name) {
       cell.classList.add("empty");
       cell.textContent = t(DICT.slot) + (i + 1);
@@ -718,6 +737,36 @@ function refreshMatrixPreview() {
       cell.textContent = name;
       if (name.toLowerCase() === local) { cell.classList.add("local"); }
     }
+    cell.addEventListener("dragstart", (e) => {
+      previewDragIndex = i;
+      cell.classList.add("dragging");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(i));
+      }
+    });
+    cell.addEventListener("dragend", () => {
+      previewDragIndex = null;
+      clearPreviewDragStyles();
+    });
+    cell.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) { e.dataTransfer.dropEffect = "move"; }
+      cell.classList.add("drag-over");
+    });
+    cell.addEventListener("dragleave", () => {
+      cell.classList.remove("drag-over");
+    });
+    cell.addEventListener("drop", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cell.classList.remove("drag-over");
+      let from = previewDragIndex;
+      if (from === null && e.dataTransfer) { from = parseInt(e.dataTransfer.getData("text/plain"), 10); }
+      previewDragIndex = null;
+      clearPreviewDragStyles();
+      swapPreviewSlots(from, i);
+    });
     refs.matrixPreview.append(cell);
   }
   if (refs.slotRows) { renderSlotRows(); }

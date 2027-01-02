@@ -119,6 +119,38 @@ class MwbConnection(
         )
     }
 
+    /**
+     * 回发整套矩阵布局（4 个 Matrix 包，与电脑端 SendMachineMatrix 线格式一致）：
+     * Src = 槽位号 1..4，MachineName = 该槽位的机器名（不是发送方自己的名字），
+     * Type = 128 | (circle ? 2 : 0) | (oneRow ? 0 : 4)，Des 定向到本连接的电脑。
+     * 电脑端收到第 4 槽后会保存 MachineMatrix 并持久化，再经心跳同步广播给其余设备。
+     */
+    fun sendMatrixLayout(slots: List<String?>, oneRow: Boolean, circle: Boolean): Boolean {
+        if (state != State.CONNECTED || pcMachineId == 0) return false
+        val q = sendQueue ?: return false
+        val type = MwbProtocol.TYPE_MATRIX or
+            (if (circle) MwbProtocol.TYPE_MATRIX_SWAP_FLAG else 0) or
+            (if (oneRow) 0 else MwbProtocol.TYPE_MATRIX_TWO_ROW_FLAG)
+        for (i in 0 until 4) {
+            val slotName = slots.getOrNull(i)?.trim().orEmpty()
+            if (!q.offer(
+                    MwbProtocol.buildPacket(
+                        type,
+                        packetId.incrementAndGet(),
+                        i + 1,
+                        pcMachineId,
+                        slotName,
+                        magicNumber,
+                    ),
+                )
+            ) {
+                Log.w(TAG, "matrix layout packet queue full at slot=${i + 1}")
+                return false
+            }
+        }
+        return true
+    }
+
     private fun buildHeartbeatPacket(): ByteArray {
         val node = broadcastNodeMode
         val des = if (node) MwbProtocol.ID_ALL else pcMachineId
